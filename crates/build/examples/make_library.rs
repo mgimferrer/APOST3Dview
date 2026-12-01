@@ -258,7 +258,64 @@ fn nhc(ring: (Vec<u32>, Vec<Vec3>, Bonds), r: Option<&Fragment>) -> Fragment {
 }
 
 fn entry(key: &str, label: &str, name: &str, tab: Tab, find: &str, source: &str, fragment: Fragment) -> LibraryEntry {
-    LibraryEntry { key: key.into(), label: label.into(), name: name.into(), tab, find: find.into(), source: source.into(), fragment }
+    LibraryEntry { key: key.into(), label: label.into(), name: name.into(), tab, find: find.into(), source: source.into(), fragment: aromatized(fragment) }
+}
+
+/// Six-membered rings of C and N drawn as a Kekulé structure (every ring
+/// atom with a double bond inside the ring) made aromatic: benzene, pyridine,
+/// the aryl groups, both rings of naphthalene; not a quinone.
+fn aromatized(mut f: Fragment) -> Fragment {
+    let n = f.atomic_numbers.len();
+    let mut neighbours = vec![Vec::new(); n];
+    for (k, &(a, b, _)) in f.bonds.iter().enumerate() {
+        neighbours[a].push((b, k));
+        neighbours[b].push((a, k));
+    }
+    // Every six-membered ring, as its bonds, found once.
+    let mut rings: Vec<Vec<usize>> = Vec::new();
+    fn walk(start: usize, at: usize, path: &mut Vec<usize>, bonds: &mut Vec<usize>, neighbours: &[Vec<(usize, usize)>], rings: &mut Vec<Vec<usize>>) {
+        for &(next, k) in &neighbours[at] {
+            if bonds.contains(&k) {
+                continue;
+            }
+            if next == start && path.len() == 6 {
+                let mut ring = bonds.clone();
+                ring.push(k);
+                ring.sort_unstable();
+                if !rings.contains(&ring) {
+                    rings.push(ring);
+                }
+            } else if path.len() < 6 && !path.contains(&next) && next > start {
+                path.push(next);
+                bonds.push(k);
+                walk(start, next, path, bonds, neighbours, rings);
+                path.pop();
+                bonds.pop();
+            }
+        }
+    }
+    for start in 0..n {
+        walk(start, start, &mut vec![start], &mut Vec::new(), &neighbours, &mut rings);
+    }
+    // Again until nothing changes: a fused ring qualifies once its
+    // neighbour's shared bond is aromatic (naphthalene).
+    loop {
+        let mut aromatic = Vec::new();
+        for ring in &rings {
+            let atoms: std::collections::BTreeSet<usize> = ring.iter().flat_map(|&k| [f.bonds[k].0, f.bonds[k].1]).collect();
+            let light = atoms.iter().all(|&a| matches!(f.atomic_numbers[a], 6 | 7));
+            let every_double = atoms.iter().all(|&a| ring.iter().any(|&k| (f.bonds[k].0 == a || f.bonds[k].1 == a) && matches!(f.bonds[k].2, Some(BondOrder::Double | BondOrder::Aromatic))));
+            if light && every_double && ring.iter().any(|&k| f.bonds[k].2 != Some(BondOrder::Aromatic)) {
+                aromatic.extend(ring.iter().copied());
+            }
+        }
+        if aromatic.is_empty() {
+            return f;
+        }
+        for k in aromatic {
+            f.bonds[k].2 = Some(BondOrder::Aromatic);
+        }
+    }
 }
 
 fn main() {

@@ -9,7 +9,7 @@
 
 use std::collections::HashSet;
 
-use apost3dview_core::{element_data, Molecule};
+use apost3dview_core::{element_data, BondOrder, Molecule};
 
 /// One style for the whole view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -77,6 +77,16 @@ impl Default for MultipleBonds {
 impl MultipleBonds {
     pub fn is_default(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// The joint (in bond radii) that covers a bond of `order`'s sticks:
+    /// the farthest stick's offset plus its radius.
+    pub fn joint(&self, order: BondOrder) -> f32 {
+        match order {
+            BondOrder::Single => 1.0,
+            BondOrder::Triple => self.spacing + self.triple_stick,
+            BondOrder::Double | BondOrder::Aromatic => 0.5 * self.spacing + self.double_stick,
+        }
     }
 }
 
@@ -165,8 +175,15 @@ impl DrawnSizes {
                         continue;
                     }
                     let scale = bond_scales.and_then(|s| s.get(index).copied()).unwrap_or(1.0);
+                    // A double, triple or aromatic bond's parallel sticks
+                    // end inside the joint: it grows to cover them, so they
+                    // meet in one rounded end instead of separate prongs.
+                    let reach = match (settings.multiple_bonds.shown, bond.order) {
+                        (true, Some(order)) if order != BondOrder::Single => settings.multiple_bonds.joint(order) * scale,
+                        _ => scale,
+                    };
                     for atom in [bond.atom_a, bond.atom_b] {
-                        thickest[atom] = Some(thickest[atom].map_or(scale, |s: f32| s.max(scale)));
+                        thickest[atom] = Some(thickest[atom].map_or(reach, |s: f32| s.max(reach)));
                     }
                 }
                 thickest.iter().zip(&ball).map(|(t, &b)| t.map_or(b, |t| stick * t)).collect()

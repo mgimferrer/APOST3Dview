@@ -127,7 +127,7 @@ pub fn build_bond_instances(
                 match order {
                     BondOrder::Double => vec![(-step * 0.5, d, 0.0), (step * 0.5, d, 0.0)],
                     BondOrder::Triple => vec![(-step, t, 0.0), (Vec3::ZERO, t, 0.0), (step, t, 0.0)],
-                    _ => vec![(-step * 0.5, d, 0.0), (step * 0.5, d * 0.8, 1.0)],
+                    _ => vec![(-step * 0.5, d, 0.0), (step * 0.5, d, 1.0)],
                 }
             }
             _ => vec![(Vec3::ZERO, scale, dashed)],
