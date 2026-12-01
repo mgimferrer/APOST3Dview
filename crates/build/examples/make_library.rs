@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use apost3dview_build::{
     clean, element_fragment, free_direction, place, write_library, Attachment, CleanOptions, Fragment, FragmentKind, Graph, LibraryEntry, Site, Tab, View,
 };
-use apost3dview_core::{atomic_number_from_symbol, perceive_bonds, Molecule};
+use apost3dview_core::{atomic_number_from_symbol, perceive_bonds, Bond, BondOrder, Molecule};
 use glam::Vec3;
 
 struct Sources {
@@ -53,16 +53,21 @@ fn avogadro(dir: &Path, name: &str, kind: FragmentKind) -> Fragment {
         .unwrap_or_else(|| panic!("{name}: dummy atom not bonded"));
     let kept: Vec<usize> = (0..numbers.len()).filter(|&k| numbers[k] != 0).collect();
     let toward = (at(dummy) - at(attach)).normalize();
+    let index_of = |k: usize| kept.iter().position(|&x| x == k);
+    let bonds = (0..index.len() / 2).filter_map(|k| Some((index_of(index[2 * k])?, index_of(index[2 * k + 1])?, BondOrder::from_value(orders[k])))).collect();
     Fragment {
         kind,
         atomic_numbers: kept.iter().map(|&k| numbers[k]).collect(),
         positions: kept.iter().map(|&k| at(k) - at(attach)).collect(),
-        attach: Some(Attachment { atom: kept.iter().position(|&k| k == attach).unwrap(), toward, order }),
+        attach: Some(Attachment { atom: index_of(attach).unwrap(), toward, order }),
+        bonds,
     }
 }
 
-/// A PubChem 3D conformer (SDF, V2000).
-fn sdf(dir: &Path, key: &str) -> (Vec<u32>, Vec<Vec3>) {
+type Bonds = Vec<(usize, usize, Option<BondOrder>)>;
+
+/// A PubChem 3D conformer (SDF, V2000), with its bonds' orders.
+fn sdf(dir: &Path, key: &str) -> (Vec<u32>, Vec<Vec3>, Bonds) {
     let text = std::fs::read_to_string(dir.join(format!("{key}.sdf"))).unwrap_or_else(|e| panic!("{key}: {e} (run library/fetch_pubchem.sh)"));
     let lines: Vec<&str> = text.lines().collect();
     let count: usize = lines[3][..3].trim().parse().unwrap();
@@ -73,7 +78,21 @@ fn sdf(dir: &Path, key: &str) -> (Vec<u32>, Vec<Vec3>) {
         p.push(Vec3::new(parts[0].parse().unwrap(), parts[1].parse().unwrap(), parts[2].parse().unwrap()));
         z.push(atomic_number_from_symbol(parts[3]).unwrap());
     }
-    (z, p)
+    let bond_count: usize = lines[3][3..6].trim().parse().unwrap();
+    let bonds = lines[4 + count..4 + count + bond_count]
+        .iter()
+        .map(|line| {
+            let field = |k: usize| line[3 * k..3 * k + 3].trim().parse::<usize>().unwrap();
+            let order = match field(2) {
+                1 => BondOrder::Single,
+                2 => BondOrder::Double,
+                3 => BondOrder::Triple,
+                _ => BondOrder::Aromatic,
+            };
+            (field(0) - 1, field(1) - 1, Some(order))
+        })
+        .collect();
+    (z, p, bonds)
 }
 
 fn centred(p: &[Vec3]) -> Vec<Vec3> {
@@ -81,15 +100,15 @@ fn centred(p: &[Vec3]) -> Vec<Vec3> {
     p.iter().map(|v| *v - c).collect()
 }
 
-fn whole(z: Vec<u32>, p: Vec<Vec3>) -> Fragment {
-    Fragment { kind: FragmentKind::Molecule, positions: centred(&p), atomic_numbers: z, attach: None }
+fn whole(z: Vec<u32>, p: Vec<Vec3>, bonds: Bonds) -> Fragment {
+    Fragment { kind: FragmentKind::Molecule, positions: centred(&p), atomic_numbers: z, attach: None, bonds }
 }
 
 /// A ligand bonding through `donor`, toward its lone pair.
-fn ligand(z: Vec<u32>, p: Vec<Vec3>, donor: usize) -> Fragment {
+fn ligand(z: Vec<u32>, p: Vec<Vec3>, bonds: Bonds, donor: usize) -> Fragment {
     let toward = free_direction(&z, &p, &pairs(&z, &p), donor, 1.0, View::default());
     let p: Vec<Vec3> = p.iter().map(|v| *v - p[donor]).collect();
-    Fragment { kind: FragmentKind::Ligand, atomic_numbers: z, positions: p, attach: Some(Attachment { atom: donor, toward, order: 1.0 }) }
+    Fragment { kind: FragmentKind::Ligand, atomic_numbers: z, positions: p, attach: Some(Attachment { atom: donor, toward, order: 1.0 }), bonds }
 }
 
 /// The only atom of element `element` with `neighbours` neighbours.
@@ -117,7 +136,15 @@ fn substituted(base: &Fragment, on: &[usize], group: &Fragment) -> Fragment {
         p.push(p[a.atom] + a.toward * length);
         z.len() - 1
     });
-    let mut molecule = Molecule::from_atoms(z, p);
+    let mut molecule = if base.bonds.is_empty() {
+        Molecule::from_atoms(z, p)
+    } else {
+        let mut bonds: Vec<Bond> = base.bonds.iter().map(|&(a, b, order)| Bond { atom_a: a, atom_b: b, order }).collect();
+        if let (Some(c), Some(a)) = (cap, base.attach) {
+            bonds.push(Bond { atom_a: a.atom, atom_b: c, order: Some(BondOrder::Single) });
+        }
+        Molecule { atomic_numbers: z, positions: p, bonds }
+    };
     let mut track: Vec<usize> = (0..molecule.atomic_numbers.len()).collect();
     for &atom in on {
         let bonds: Vec<(usize, usize)> = molecule.bonds.iter().map(|b| (b.atom_a, b.atom_b)).collect();
@@ -133,7 +160,8 @@ fn substituted(base: &Fragment, on: &[usize], group: &Fragment) -> Fragment {
     }
     let bonds: Vec<(usize, usize)> = molecule.bonds.iter().map(|b| (b.atom_a, b.atom_b)).collect();
     let held: Vec<usize> = cap.map(|c| track[c]).into_iter().collect();
-    let tidy = clean(&molecule.atomic_numbers, &molecule.positions, &bonds, &CleanOptions { twist: true, held, ..Default::default() }).positions;
+    let orders = molecule.bonds.iter().filter_map(|b| Some((b.atom_a, b.atom_b, b.order?.value()))).collect();
+    let tidy = clean(&molecule.atomic_numbers, &molecule.positions, &bonds, &CleanOptions { twist: true, held, orders, ..Default::default() }).positions;
     let attach = base.attach.map(|a| track[a.atom]);
     let mut keep: Vec<usize> = (0..tidy.len()).collect();
     let toward = match (cap.map(|c| track[c]), attach) {
@@ -149,6 +177,11 @@ fn substituted(base: &Fragment, on: &[usize], group: &Fragment) -> Fragment {
         atomic_numbers: keep.iter().map(|&k| molecule.atomic_numbers[k]).collect(),
         positions: keep.iter().map(|&k| tidy[k] - origin).collect(),
         attach: attach.zip(toward).map(|(a, t)| Attachment { atom: keep.iter().position(|&k| k == a).unwrap(), toward: t, order: base.attach.unwrap().order }),
+        bonds: molecule
+            .bonds
+            .iter()
+            .filter_map(|b| Some((keep.iter().position(|&k| k == b.atom_a)?, keep.iter().position(|&k| k == b.atom_b)?, b.order)))
+            .collect(),
     }
 }
 
@@ -164,11 +197,21 @@ fn caac_and_dipp(path: &Path) -> (Fragment, Fragment) {
     let neighbours = |i: usize| -> Vec<usize> { bonds.iter().filter_map(|&(a, b)| if a == i { Some(b) } else if b == i { Some(a) } else { None }).collect() };
     let carbene = *neighbours(be).iter().filter(|&&c| z[c] == 6).min().expect("a carbene C on Be");
     let caac = graph.side(be, carbene).expect("the cAAC is a side");
+    // Bonds by distance; the benzene rings' (two three-connected carbons,
+    // short) aromatic, the others single.
+    let order_of = |a: usize, b: usize| {
+        let aromatic = z[a] == 6 && z[b] == 6 && neighbours(a).len() == 3 && neighbours(b).len() == 3 && p[a].distance(p[b]) < 1.45;
+        Some(if aromatic { BondOrder::Aromatic } else { BondOrder::Single })
+    };
     let fragment_of = |atoms: &[usize], attach: usize, toward_atom: usize, kind: FragmentKind| Fragment {
         kind,
         atomic_numbers: atoms.iter().map(|&a| z[a]).collect(),
         positions: atoms.iter().map(|&a| p[a] - p[attach]).collect(),
         attach: Some(Attachment { atom: atoms.iter().position(|&a| a == attach).unwrap(), toward: (p[toward_atom] - p[attach]).normalize(), order: 1.0 }),
+        bonds: bonds
+            .iter()
+            .filter_map(|&(a, b)| Some((atoms.iter().position(|&x| x == a)?, atoms.iter().position(|&x| x == b)?, order_of(a, b))))
+            .collect(),
     };
     let n = *neighbours(carbene).iter().find(|&&a| z[a] == 7).expect("the cAAC N");
     let ipso = *neighbours(n).iter().find(|&&a| a != carbene && z[a] == 6 && neighbours(a).len() == 3).expect("the Dipp ipso C");
@@ -178,8 +221,8 @@ fn caac_and_dipp(path: &Path) -> (Fragment, Fragment) {
 
 /// An N-heterocyclic carbene from a ring whose C between the two N lost
 /// its hydrogens: `ring` (imidazole or imidazolidine) with R on both N.
-fn nhc(ring: (Vec<u32>, Vec<Vec3>), r: Option<&Fragment>) -> Fragment {
-    let (mut z, mut p) = ring;
+fn nhc(ring: (Vec<u32>, Vec<Vec3>, Bonds), r: Option<&Fragment>) -> Fragment {
+    let (mut z, mut p, _) = ring;
     let bonds = pairs(&z, &p);
     let neighbours = |i: usize| -> Vec<usize> { bonds.iter().filter_map(|&(a, b)| if a == i { Some(b) } else if b == i { Some(a) } else { None }).collect() };
     let carbene = (0..z.len()).find(|&i| z[i] == 6 && neighbours(i).iter().filter(|&&j| z[j] == 7).count() == 2).expect("the C between the N");
@@ -198,7 +241,16 @@ fn nhc(ring: (Vec<u32>, Vec<Vec3>), r: Option<&Fragment>) -> Fragment {
     let keep: Vec<usize> = (0..z.len()).filter(|k| !gone.contains(k)).collect();
     let index = |a: usize| keep.iter().position(|&k| k == a).unwrap();
     let (z, p): (Vec<u32>, Vec<Vec3>) = keep.iter().map(|&k| (z[k], p[k])).unzip();
-    let base = ligand(z, p, index(carbene));
+    // The carbene's ring: C4=C5 double in an imidazol-2-ylidene (short),
+    // every other bond single.
+    let bonds: Bonds = pairs(&z, &p)
+        .into_iter()
+        .map(|(a, b)| {
+            let double = z[a] == 6 && z[b] == 6 && p[a].distance(p[b]) < 1.42;
+            (a, b, Some(if double { BondOrder::Double } else { BondOrder::Single }))
+        })
+        .collect();
+    let base = ligand(z, p, bonds, index(carbene));
     match r {
         Some(group) => substituted(&base, &[index(nitrogens[0]), index(nitrogens[1])], group),
         None => base,
@@ -310,6 +362,7 @@ fn main() {
         atomic_numbers: vec![7, 7],
         positions: vec![Vec3::ZERO, Vec3::new(0.0, 0.0, 1.10)],
         attach: Some(Attachment { atom: 0, toward: Vec3::NEG_Z, order: 1.0 }),
+        bonds: vec![(0, 1, Some(BondOrder::Triple))],
     };
     e.push(entry("dinitrogen", "N2", "Dinitrogen", Ligands, "end-on", "N-N 1.10 A", n2));
     for (key, label, name, find, element, neighbours) in [
@@ -322,9 +375,9 @@ fn main() {
         ("tert-butyl-isocyanide", "CNtBu", "tert-Butyl isocyanide", "isonitrile", 6, 1),
         ("xylyl-isocyanide", "CNXyl", "2,6-Dimethylphenyl isocyanide", "isonitrile xylyl", 6, 1),
     ] {
-        let (z, p) = pc(key);
+        let (z, p, bonds) = pc(key);
         let donor = find_donor(&z, &p, element, neighbours);
-        e.push(entry(key, label, name, Ligands, find, &pub_(key), ligand(z, p, donor)));
+        e.push(entry(key, label, name, Ligands, find, &pub_(key), ligand(z, p, bonds, donor)));
     }
     let imidazole = || pc("imidazole");
     let carbene_find = "NHC carbene";
@@ -358,8 +411,8 @@ fn main() {
         ("dichloromethane", "CH2Cl2", "Dichloromethane", "DCM solvent"),
         ("chloroform", "CHCl3", "Chloroform", "solvent"),
     ] {
-        let (z, p) = pc(key);
-        e.push(entry(&format!("molecule-{key}"), label, name, Molecules, find, &pub_(key), whole(z, p)));
+        let (z, p, bonds) = pc(key);
+        e.push(entry(&format!("molecule-{key}"), label, name, Molecules, find, &pub_(key), whole(z, p, bonds)));
     }
     let header = "# The Build window's groups, rings, ligands and molecules.\n\
                   # Written by crates/build/examples/make_library.rs from its sources;\n\

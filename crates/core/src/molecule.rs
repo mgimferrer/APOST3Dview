@@ -7,10 +7,62 @@ use glam::Vec3;
 use crate::element::element_data;
 use crate::fchk::parse_fchk_summary;
 
+/// A bond's order, when it is known: set in the Build window, added with
+/// it, or from a file or group that records it. Bonds found by distance
+/// have none (`None`): their order isn't guessed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BondOrder {
+    Single,
+    Double,
+    Triple,
+    /// In an aromatic ring: 1.5.
+    Aromatic,
+}
+
+impl BondOrder {
+    /// The order as a number (aromatic 1.5).
+    pub fn value(self) -> f64 {
+        match self {
+            BondOrder::Single => 1.0,
+            BondOrder::Double => 2.0,
+            BondOrder::Triple => 3.0,
+            BondOrder::Aromatic => 1.5,
+        }
+    }
+
+    /// The order of a number (1, 1.5, 2, 3), if it is one.
+    pub fn from_value(value: f64) -> Option<Self> {
+        [BondOrder::Single, BondOrder::Aromatic, BondOrder::Double, BondOrder::Triple].into_iter().find(|o| (o.value() - value).abs() < 1e-6)
+    }
+
+    /// How sessions write it: "1", "2", "3", "aromatic".
+    pub fn name(self) -> &'static str {
+        match self {
+            BondOrder::Single => "1",
+            BondOrder::Double => "2",
+            BondOrder::Triple => "3",
+            BondOrder::Aromatic => "aromatic",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        [BondOrder::Single, BondOrder::Double, BondOrder::Triple, BondOrder::Aromatic].into_iter().find(|o| o.name() == name)
+    }
+}
+
 #[derive(Clone)]
 pub struct Bond {
     pub atom_a: usize,
     pub atom_b: usize,
+    /// `None`: not known (found by distance).
+    pub order: Option<BondOrder>,
+}
+
+impl Bond {
+    /// A bond of unknown order.
+    pub fn new(atom_a: usize, atom_b: usize) -> Self {
+        Self { atom_a, atom_b, order: None }
+    }
 }
 
 #[derive(Clone)]
@@ -41,7 +93,7 @@ pub fn perceive_bonds(atomic_numbers: &[u32], positions: &[Vec3]) -> Vec<Bond> {
             let cutoff = bond_cutoff(atomic_numbers[i], atomic_numbers[j]);
             let distance = positions[i].distance(positions[j]);
             if distance > 0.1 && distance < cutoff {
-                bonds.push(Bond { atom_a: i, atom_b: j });
+                bonds.push(Bond::new(i, j));
             }
         }
     }

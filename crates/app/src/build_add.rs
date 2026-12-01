@@ -558,6 +558,32 @@ impl App {
         self.atom_under(self.last_viewport_rect, egui::pos2(x, y))
     }
 
+    /// Opens `molecule` as a new structure built from nothing (its bonds'
+    /// orders kept): for tests and pictures.
+    pub fn add_built_molecule(&mut self, label: &str, molecule: Molecule) {
+        let mut structure = LoadedStructure::new(label.to_string(), molecule, None);
+        structure.build = Some(StructureBuild { from: None, saved: false, undo: Vec::new(), redo: Vec::new() });
+        self.structures.push(structure);
+        self.set_active(self.structures.len() - 1);
+    }
+
+    /// How double, triple and aromatic bonds are drawn.
+    pub fn set_multiple_bonds(&mut self, look: apost3dview_render::MultipleBonds) {
+        self.molecule_style.multiple_bonds = look;
+        self.molecule_style_changed();
+    }
+
+    /// The molecule style, by name ("ball-and-stick", "sticks", ...).
+    pub fn set_molecule_style_name(&mut self, name: &str) {
+        self.molecule_style.style = match name {
+            "sticks" => apost3dview_render::MoleculeStyle::Sticks,
+            "thin-sticks" => apost3dview_render::MoleculeStyle::ThinSticks,
+            "space-filling" => apost3dview_render::MoleculeStyle::SpaceFilling,
+            _ => apost3dview_render::MoleculeStyle::BallAndStick,
+        };
+        self.molecule_style_changed();
+    }
+
     /// The library's keys, in order.
     pub fn library_keys() -> Vec<String> {
         library().iter().map(|e| e.key.clone()).collect()

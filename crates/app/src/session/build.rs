@@ -30,6 +30,10 @@ pub(super) struct EditedState {
     /// Every bond, 1-based atom pairs (with the coordinates).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) bonds: Vec<[usize; 2]>,
+    /// The bonds' orders, one per bond ("1", "2", "3", "aromatic", "" when
+    /// unknown); absent when none is known.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) bond_orders: Vec<String>,
 }
 
 impl EditedState {
@@ -62,6 +66,11 @@ pub(super) fn saved_edited(structure: &LoadedStructure, base: &Path) -> Option<E
         from_absolute: build.from.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
         coordinates_angstrom: if inline { molecule.positions.iter().map(|p| p.to_array()).collect() } else { Vec::new() },
         bonds: if inline { molecule.bonds.iter().map(|b| [b.atom_a + 1, b.atom_b + 1]).collect() } else { Vec::new() },
+        bond_orders: if inline && molecule.bonds.iter().any(|b| b.order.is_some()) {
+            molecule.bonds.iter().map(|b| b.order.map_or(String::new(), |o| o.name().to_string())).collect()
+        } else {
+            Vec::new()
+        },
     })
 }
 
@@ -75,7 +84,13 @@ impl App {
             return None;
         }
         let positions = edited.coordinates_angstrom.iter().map(|p| Vec3::from_array(*p)).collect();
-        let bonds = edited.bonds.iter().filter(|[a, b]| (1..=n).contains(a) && (1..=n).contains(b) && a != b).map(|[a, b]| Bond { atom_a: a - 1, atom_b: b - 1 }).collect();
+        let bonds = edited
+            .bonds
+            .iter()
+            .enumerate()
+            .filter(|(_, [a, b])| (1..=n).contains(a) && (1..=n).contains(b) && a != b)
+            .map(|(k, [a, b])| Bond { atom_a: a - 1, atom_b: b - 1, order: edited.bond_orders.get(k).and_then(|o| apost3dview_core::BondOrder::from_name(o)) })
+            .collect();
         let molecule = Molecule { atomic_numbers: state.atomic_numbers.clone(), positions, bonds };
         let mut structure = LoadedStructure::new(edited.name.clone(), molecule, None);
         structure.build = Some(StructureBuild { from: from_file(edited, base), saved: false, undo: Vec::new(), redo: Vec::new() });

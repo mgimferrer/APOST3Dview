@@ -13,7 +13,9 @@
 //! Everything is computed in `f64` and is repeatable: the same placement
 //! gives the same coordinates.
 
-use apost3dview_core::{element_data, perceive_bonds, Bond, Molecule};
+use std::collections::{HashMap, HashSet};
+
+use apost3dview_core::{element_data, perceive_bonds, Bond, BondOrder, Molecule};
 use glam::{DQuat, DVec3, Vec3};
 
 use crate::clean::{bond_lengths, bond_target, is_metal, valence_electrons};
@@ -48,6 +50,9 @@ pub struct Fragment {
     pub atomic_numbers: Vec<u32>,
     pub positions: Vec<Vec3>,
     pub attach: Option<Attachment>,
+    /// Its own bonds with their orders, if known (pairs of its atoms);
+    /// empty: found by distance when placed.
+    pub bonds: Vec<(usize, usize, Option<BondOrder>)>,
 }
 
 /// Where a fragment goes.
@@ -139,18 +144,43 @@ fn ideal_directions(steric: usize) -> Vec<DVec3> {
 /// CH3, N gives NH2, O gives OH, F gives F, B gives BH2. A metal or a noble
 /// gas is the atom alone.
 pub fn element_fragment(z: u32) -> Fragment {
+    element_fragment_with(z, BondOrder::Single)
+}
+
+/// An element with the hydrogens left once it bonds by `order`: C gives
+/// CH3, =CH2 or ≡CH; N gives NH2, =NH or ≡N; O gives OH or =O.
+pub fn element_fragment_with(z: u32, order: BondOrder) -> Fragment {
     let valence = usual_valence(z).unwrap_or(1).max(1);
-    let hydrogens = valence as usize - 1;
+    let used = order.value().round() as u32;
+    let hydrogens = valence.saturating_sub(used) as usize;
     let lone = if is_metal(z) || z == 1 { 0 } else { valence_electrons(z).saturating_sub(valence) as usize / 2 };
     let directions = ideal_directions(1 + hydrogens + lone);
     let length = bond_length(z, 1, 1.0);
     let mut atomic_numbers = vec![z];
     let mut positions = vec![Vec3::ZERO];
+    let mut bonds = Vec::new();
     for d in directions.iter().skip(1).take(hydrogens) {
+        bonds.push((0, atomic_numbers.len(), Some(BondOrder::Single)));
         atomic_numbers.push(1);
         positions.push((*d * length).as_vec3());
     }
-    Fragment { kind: FragmentKind::Group, atomic_numbers, positions, attach: Some(Attachment { atom: 0, toward: Vec3::Z, order: 1.0 }) }
+    Fragment { kind: FragmentKind::Group, atomic_numbers, positions, attach: Some(Attachment { atom: 0, toward: Vec3::Z, order: order.value() }), bonds }
+}
+
+/// Whether `element` can bond by `order` and keep its usual valence (C, N,
+/// P triple; O, S double; metals anything).
+pub fn takes_order(element: u32, order: BondOrder) -> bool {
+    match usual_valence(element) {
+        None => true,
+        Some(v) => f64::from(v) >= order.value(),
+    }
+}
+
+/// The known orders of a molecule's bonds, by atom pair (smaller first).
+pub type KnownOrders = HashMap<(usize, usize), f64>;
+
+pub fn known_orders(molecule: &Molecule) -> KnownOrders {
+    molecule.bonds.iter().filter_map(|b| b.order.map(|o| ((b.atom_a.min(b.atom_b), b.atom_a.max(b.atom_b)), o.value()))).collect()
 }
 
 /// Neighbour lists from bond pairs.
@@ -199,7 +229,10 @@ fn in_ring(neighbors: &[Vec<usize>], a: usize, b: usize) -> bool {
 
 /// The order of the bond `atom`-`j` read from its length as Clean reads it,
 /// aromatic (1.5) only in a ring.
-fn bond_order(z: &[u32], p: &[DVec3], neighbors: &[Vec<usize>], atom: usize, element: u32, j: usize) -> f64 {
+fn bond_order(z: &[u32], p: &[DVec3], neighbors: &[Vec<usize>], known: &KnownOrders, atom: usize, element: u32, j: usize) -> f64 {
+    if let Some(order) = known.get(&(atom.min(j), atom.max(j))) {
+        return *order;
+    }
     let distance = p[atom].distance(p[j]);
     if in_ring(neighbors, atom, j) {
         return bond_target(element, z[j], distance).0;
@@ -212,9 +245,9 @@ fn bond_order(z: &[u32], p: &[DVec3], neighbors: &[Vec<usize>], atom: usize, ele
 }
 
 /// The sum of bond orders from `atom` to `around` (non-metal neighbours
-/// only), each read from the distance.
-fn bond_order_sum(z: &[u32], p: &[DVec3], neighbors: &[Vec<usize>], around: &[usize], atom: usize, element: u32) -> f64 {
-    around.iter().filter(|&&j| !is_metal(z[j])).map(|&j| bond_order(z, p, neighbors, atom, element, j)).sum()
+/// only): known ones as they are, the others read from the distance.
+fn bond_order_sum(z: &[u32], p: &[DVec3], neighbors: &[Vec<usize>], known: &KnownOrders, around: &[usize], atom: usize, element: u32) -> f64 {
+    around.iter().filter(|&&j| !is_metal(z[j])).map(|&j| bond_order(z, p, neighbors, known, atom, element, j)).sum()
 }
 
 /// The direction (unit, from `atom`) a new bond of `order` takes: the empty
@@ -223,6 +256,12 @@ fn bond_order_sum(z: &[u32], p: &[DVec3], neighbors: &[Vec<usize>], around: &[us
 /// neighbour's other bonds (zigzag chains); a flat atom gets its plane's
 /// normal, toward the viewer.
 pub fn free_direction(atomic_numbers: &[u32], positions: &[Vec3], bonds: &[(usize, usize)], atom: usize, order: f64, view: View) -> Vec3 {
+    free_direction_known(atomic_numbers, positions, bonds, &KnownOrders::new(), atom, order, view)
+}
+
+/// `free_direction` with the bonds' known orders.
+#[allow(clippy::too_many_arguments)]
+fn free_direction_known(atomic_numbers: &[u32], positions: &[Vec3], bonds: &[(usize, usize)], known: &KnownOrders, atom: usize, order: f64, view: View) -> Vec3 {
     let p: Vec<DVec3> = positions.iter().map(|v| v.as_dvec3()).collect();
     let neighbors = neighbor_lists(p.len(), bonds);
     let z = atomic_numbers;
@@ -240,7 +279,7 @@ pub fn free_direction(atomic_numbers: &[u32], positions: &[Vec3], bonds: &[(usiz
     let (later, lone) = if metal {
         (0, 0)
     } else {
-        let orders = bond_order_sum(z, &p, &neighbors, mine, atom, z[atom]);
+        let orders = bond_order_sum(z, &p, &neighbors, known, mine, atom, z[atom]);
         let later = (f64::from(usual_valence(z[atom]).unwrap_or(0)) - orders - order + 0.25).floor().max(0.0);
         let lone = ((f64::from(valence_electrons(z[atom])) - orders - order - later).max(0.0) / 2.0).floor();
         (later as usize, lone as usize)
@@ -337,8 +376,21 @@ pub fn place(molecule: &Molecule, bonds: &[(usize, usize)], fragment: &Fragment,
     }
     let z = &molecule.atomic_numbers;
     let neighbors = neighbor_lists(n, bonds);
+    let known = known_orders(molecule);
+    // A full atom (no room for the new bond) gives up a hydrogen: the
+    // group goes in its place, the one most toward the viewer. Not for a
+    // lone hydrogen: that protonates (H3O+, NH4+).
+    let lone_hydrogen = fragment.atomic_numbers == [1];
+    let site = match (site, fragment.attach) {
+        (Site::On(a), Some(attach)) if a < n && !lone_hydrogen => match give_up_hydrogen(molecule, bonds, &known, a, attach.order, view) {
+            Some(h) => Site::Replace(h),
+            None => site,
+        },
+        _ => site,
+    };
     let frag: Vec<DVec3> = fragment.positions.iter().map(|v| v.as_dvec3()).collect();
     let mut add_z = fragment.atomic_numbers.clone();
+    let mut own_bonds = fragment.bonds.clone();
     let (removed, placed, host): (Option<usize>, Vec<DVec3>, Option<(usize, usize)>) = match (site, fragment.attach, fragment.kind) {
         (Site::Free(point), attach, kind) => {
             let mut atoms = frag.clone();
@@ -347,6 +399,9 @@ pub fn place(molecule: &Molecule, bonds: &[(usize, usize)], fragment: &Fragment,
                 let length = bond_length(add_z[a.atom], 1, 1.0);
                 atoms.push(frag[a.atom] + a.toward.as_dvec3().normalize() * length);
                 add_z.push(1);
+                if !own_bonds.is_empty() {
+                    own_bonds.push((a.atom, add_z.len() - 1, Some(BondOrder::Single)));
+                }
             }
             let centre = atoms.iter().copied().sum::<DVec3>() / atoms.len() as f64;
             (None, atoms.iter().map(|q| *q - centre + point.as_dvec3()).collect(), None)
@@ -365,7 +420,7 @@ pub fn place(molecule: &Molecule, bonds: &[(usize, usize)], fragment: &Fragment,
                     let host = neighbors[h][0];
                     (host, Some(h), (p(h) - p(host)).normalize())
                 }
-                _ => (h, None, free_direction(z, &molecule.positions, bonds, h, attach.order, view).as_dvec3()),
+                _ => (h, None, free_direction_known(z, &molecule.positions, bonds, &known, h, attach.order, view).as_dvec3()),
             };
             let length = bond_length(z[host], add_z[attach.atom], attach.order);
             let anchor = p(host) + direction * length;
@@ -421,26 +476,250 @@ pub fn place(molecule: &Molecule, bonds: &[(usize, usize)], fragment: &Fragment,
     for (k, b) in molecule.bonds.iter().enumerate() {
         if let (Some(a), Some(c)) = (atom_map[b.atom_a], atom_map[b.atom_b]) {
             bond_map[k] = Some(new_bonds.len());
-            new_bonds.push(Bond { atom_a: a, atom_b: c });
+            new_bonds.push(Bond { atom_a: a, atom_b: c, order: b.order });
         }
     }
-    let own: Vec<Vec3> = placed.iter().map(|q| q.as_vec3()).collect();
-    for b in perceive_bonds(&add_z, &own) {
-        new_bonds.push(Bond { atom_a: first_new + b.atom_a, atom_b: first_new + b.atom_b });
+    if own_bonds.is_empty() {
+        let own: Vec<Vec3> = placed.iter().map(|q| q.as_vec3()).collect();
+        own_bonds = perceive_bonds(&add_z, &own).into_iter().map(|b| (b.atom_a, b.atom_b, None)).collect();
     }
+    for &(a, b, order) in &own_bonds {
+        new_bonds.push(Bond { atom_a: first_new + a, atom_b: first_new + b, order });
+    }
+    let mut new_host = None;
     if let Some((host, attach)) = host {
-        new_bonds.push(Bond { atom_a: atom_map[host].expect("the host stays"), atom_b: first_new + attach });
+        let order = fragment.attach.and_then(|a| BondOrder::from_value(a.order));
+        new_host = atom_map[host];
+        new_bonds.push(Bond { atom_a: atom_map[host].expect("the host stays"), atom_b: first_new + attach, order });
     }
-    let added = (first_new..atomic_numbers.len()).collect();
-    Ok(Placement { molecule: Molecule { atomic_numbers, positions, bonds: new_bonds }, atom_map, bond_map, added })
+    let added: Vec<usize> = (first_new..atomic_numbers.len()).collect();
+    let placed = Placement { molecule: Molecule { atomic_numbers, positions, bonds: new_bonds }, atom_map, bond_map, added: added.clone() };
+    // The atom bonded to gives up the hydrogens a multiple bond leaves no
+    // room for, the rest taking its new shape.
+    Ok(match new_host {
+        Some(host) if !lone_hydrogen => {
+            let protect: HashSet<usize> = added.into_iter().collect();
+            let fixed = fix_hydrogens(&placed.molecule, host, &protect, view);
+            then(placed, fixed)
+        }
+        _ => placed,
+    })
+}
+
+/// The hydrogen `atom` gives up so that a bond of `order` fits its usual
+/// valence: the one most toward the viewer. `None` when there is room, or
+/// for a metal (whose sites aren't counted).
+fn give_up_hydrogen(molecule: &Molecule, bonds: &[(usize, usize)], known: &KnownOrders, atom: usize, order: f64, view: View) -> Option<usize> {
+    let z = &molecule.atomic_numbers;
+    if z[atom] == 1 {
+        return None;
+    }
+    let p: Vec<DVec3> = molecule.positions.iter().map(|v| v.as_dvec3()).collect();
+    let neighbors = neighbor_lists(z.len(), bonds);
+    let wanted = wanted_hydrogens(z, &p, &neighbors, known, atom, z[atom])?;
+    let hydrogens = terminal_hydrogens(z, &neighbors, atom);
+    let room = (wanted as f64 - order + 0.25).floor().max(0.0) as usize;
+    if hydrogens.len() <= room {
+        return None;
+    }
+    let toward = view.toward_viewer.as_dvec3();
+    hydrogens.into_iter().max_by(|&a, &b| ((p[a] - p[atom]).normalize().dot(toward)).total_cmp(&(p[b] - p[atom]).normalize().dot(toward)))
+}
+
+/// Gives `atom` the hydrogens its usual valence asks for, given its bonds'
+/// orders (known ones as they are): extra ones go (those nearest the
+/// atom's other bonds' crowding first), missing ones are added, and when
+/// the count changes the hydrogens take the atom's new shape (tetrahedral,
+/// trigonal, linear). Heavy neighbours and `protect`ed atoms never move.
+/// Metals are left alone.
+pub fn fix_hydrogens(molecule: &Molecule, atom: usize, protect: &HashSet<usize>, view: View) -> Placement {
+    let z = &molecule.atomic_numbers;
+    let pairs: Vec<(usize, usize)> = molecule.bonds.iter().map(|b| (b.atom_a, b.atom_b)).collect();
+    let p: Vec<DVec3> = molecule.positions.iter().map(|v| v.as_dvec3()).collect();
+    let neighbors = neighbor_lists(z.len(), &pairs);
+    let known = known_orders(molecule);
+    let Some(wanted) = wanted_hydrogens(z, &p, &neighbors, &known, atom, z[atom]) else { return Placement::unchanged(molecule) };
+    if z[atom] == 1 {
+        return Placement::unchanged(molecule);
+    }
+    let all = terminal_hydrogens(z, &neighbors, atom);
+    if all.len() == wanted {
+        return Placement::unchanged(molecule);
+    }
+    let mut movable: Vec<usize> = all.iter().copied().filter(|h| !protect.contains(h)).collect();
+    // Extra hydrogens: those closest to the protected (new) atoms go first.
+    let mut result = Placement::unchanged(molecule);
+    if all.len() > wanted {
+        let extra = (all.len() - wanted).min(movable.len());
+        let crowd: Vec<DVec3> = neighbors[atom].iter().filter(|j| protect.contains(j)).map(|&j| (p[j] - p[atom]).normalize()).collect();
+        let score = |h: usize| -> f64 { crowd.iter().map(|c| c.dot((p[h] - p[atom]).normalize())).fold(f64::NEG_INFINITY, f64::max) };
+        movable.sort_by(|&a, &b| score(b).total_cmp(&score(a)));
+        let gone: Vec<usize> = movable.drain(..extra).collect();
+        let deleted = crate::delete_atoms(molecule, &gone);
+        result = Placement { molecule: deleted.molecule, atom_map: deleted.atom_map, bond_map: deleted.bond_map, added: Vec::new() };
+    }
+    let atom = result.atom_map[atom].expect("the atom stays");
+    let mut keep: Vec<usize> = movable.iter().filter_map(|&h| result.atom_map[h]).collect();
+    // Missing hydrogens: new atoms, placed below with the others.
+    let missing = wanted.saturating_sub(all.len());
+    if missing > 0 {
+        let m = &result.molecule;
+        let mut atomic_numbers = m.atomic_numbers.clone();
+        let mut positions = m.positions.clone();
+        let mut bonds = m.bonds.clone();
+        let first = atomic_numbers.len();
+        for k in 0..missing {
+            atomic_numbers.push(1);
+            positions.push(m.positions[atom]);
+            bonds.push(Bond { atom_a: atom, atom_b: first + k, order: Some(BondOrder::Single) });
+        }
+        let added: Vec<usize> = (first..first + missing).collect();
+        keep.extend(&added);
+        let grown = Placement {
+            molecule: Molecule { atomic_numbers, positions, bonds },
+            atom_map: (0..m.atomic_numbers.len()).map(Some).collect(),
+            bond_map: (0..m.bonds.len()).map(Some).collect(),
+            added,
+        };
+        result = then(result, grown);
+    }
+    // The hydrogens kept or added take the new shape, one after another,
+    // each on the free direction left by the others.
+    let m = &mut result.molecule;
+    let known = known_orders(m);
+    for (k, &h) in keep.iter().enumerate() {
+        let later: HashSet<usize> = keep[k..].iter().copied().collect();
+        let pairs: Vec<(usize, usize)> = m.bonds.iter().map(|b| (b.atom_a, b.atom_b)).filter(|&(a, b)| !later.contains(&a) && !later.contains(&b)).collect();
+        let direction = free_direction_known(&m.atomic_numbers, &m.positions, &pairs, &known, atom, 1.0, view);
+        m.positions[h] = m.positions[atom] + direction * bond_length(m.atomic_numbers[atom], 1, 1.0) as f32;
+    }
+    result
+}
+
+/// Sets the order of bond `bond` (`None`: unknown); with
+/// `adjust_hydrogens`, both its atoms then get the hydrogens the new order
+/// leaves room for, in their new shape (ethane's C-C to double gives
+/// ethylene).
+pub fn set_bond_order(molecule: &Molecule, bond: usize, order: Option<BondOrder>, adjust_hydrogens: bool, view: View) -> Placement {
+    let mut changed = molecule.clone();
+    changed.bonds[bond].order = order;
+    let (a, b) = (changed.bonds[bond].atom_a, changed.bonds[bond].atom_b);
+    let mut result = Placement::unchanged(&changed);
+    if !adjust_hydrogens {
+        return result;
+    }
+    for end in [a, b] {
+        let Some(end) = result.atom_map[end] else { continue };
+        let fixed = fix_hydrogens(&result.molecule, end, &HashSet::new(), view);
+        result = then(result, fixed);
+    }
+    result
+}
+
+/// What `atom` bonds through in a join: itself, or the atom a selected
+/// hydrogen is bonded to (the hydrogen going).
+fn join_end(molecule: &Molecule, neighbors: &[Vec<usize>], known: &KnownOrders, pairs: &[(usize, usize)], atom: usize, order: f64, view: View) -> (usize, Option<usize>) {
+    if molecule.atomic_numbers[atom] == 1 && neighbors[atom].len() == 1 {
+        return (neighbors[atom][0], Some(atom));
+    }
+    (atom, give_up_hydrogen(molecule, pairs, known, atom, order, view))
+}
+
+/// Joins `a` and `b` by a bond of `order`. A selected hydrogen goes and its
+/// atom bonds; a heavier atom with no room gives up a hydrogen. Of two
+/// pieces, the smaller moves into place (turned for room, as an added
+/// group); two atoms of one piece just bond (a ring closes: its shape is
+/// then for Clean or Rebuild).
+pub fn join(molecule: &Molecule, a: usize, b: usize, order: BondOrder, view: View) -> Result<Placement, String> {
+    let n = molecule.atomic_numbers.len();
+    if a >= n || b >= n || a == b {
+        return Err("Select two different atoms to join.".into());
+    }
+    let pairs: Vec<(usize, usize)> = molecule.bonds.iter().map(|x| (x.atom_a, x.atom_b)).collect();
+    let neighbors = neighbor_lists(n, &pairs);
+    let known = known_orders(molecule);
+    let (host_a, gone_a) = join_end(molecule, &neighbors, &known, &pairs, a, order.value(), view);
+    let (host_b, gone_b) = join_end(molecule, &neighbors, &known, &pairs, b, order.value(), view);
+    if host_a == host_b {
+        return Err("These two hydrogens are on the same atom.".into());
+    }
+    if neighbors[host_a].contains(&host_b) {
+        return Err("These atoms are bonded already.".into());
+    }
+    let graph = crate::Graph::new(n, pairs.iter().copied());
+    let piece_a = graph.piece(host_a);
+    if piece_a.contains(&host_b) {
+        // One piece: a ring closes where it is.
+        let gone: Vec<usize> = gone_a.into_iter().chain(gone_b).collect();
+        let deleted = crate::delete_atoms(molecule, &gone);
+        let mut result = Placement { molecule: deleted.molecule, atom_map: deleted.atom_map, bond_map: deleted.bond_map, added: Vec::new() };
+        let (x, y) = (result.atom_map[host_a].unwrap(), result.atom_map[host_b].unwrap());
+        result.molecule.bonds.push(Bond { atom_a: x, atom_b: y, order: Some(order) });
+        for original in [host_a, host_b] {
+            let Some(end) = result.atom_map[original] else { continue };
+            let fixed = fix_hydrogens(&result.molecule, end, &HashSet::new(), view);
+            result = then(result, fixed);
+        }
+        return Ok(result);
+    }
+    // Two pieces: the smaller one moves.
+    let piece_b = graph.piece(host_b);
+    let (stay, stay_gone, moving, moving_host, moving_gone) =
+        if piece_b.len() <= piece_a.len() { (host_a, gone_a, piece_b, host_b, gone_b) } else { (host_b, gone_b, piece_a, host_a, gone_a) };
+    let p = |i: usize| molecule.positions[i];
+    let atoms: Vec<usize> = moving.iter().copied().filter(|&i| Some(i) != moving_gone).collect();
+    let index_of = |i: usize| atoms.iter().position(|&x| x == i);
+    let toward = match moving_gone {
+        Some(h) => (p(h) - p(moving_host)).normalize(),
+        None => free_direction_known(&molecule.atomic_numbers, &molecule.positions, &pairs, &known, moving_host, order.value(), view),
+    };
+    let fragment = Fragment {
+        kind: FragmentKind::Group,
+        atomic_numbers: atoms.iter().map(|&i| molecule.atomic_numbers[i]).collect(),
+        positions: atoms.iter().map(|&i| p(i) - p(moving_host)).collect(),
+        attach: Some(Attachment { atom: index_of(moving_host).unwrap(), toward, order: order.value() }),
+        bonds: molecule
+            .bonds
+            .iter()
+            .filter_map(|x| Some((index_of(x.atom_a)?, index_of(x.atom_b)?, x.order)))
+            .collect(),
+    };
+    // The molecule without the moving piece, then the piece placed on it.
+    let without = crate::delete_atoms(molecule, &moving);
+    let rest = &without.molecule;
+    let rest_pairs: Vec<(usize, usize)> = rest.bonds.iter().map(|x| (x.atom_a, x.atom_b)).collect();
+    let site = match stay_gone {
+        Some(h) => Site::Replace(without.atom_map[h].unwrap()),
+        None => Site::On(without.atom_map[stay].unwrap()),
+    };
+    let placed = place(rest, &rest_pairs, &fragment, site, view)?;
+    // Old atoms: the staying ones through both maps, the moving ones to
+    // where they were placed.
+    let mut atom_map: Vec<Option<usize>> = (0..n).map(|i| without.atom_map[i].and_then(|j| placed.atom_map[j])).collect();
+    for (k, &i) in atoms.iter().enumerate() {
+        atom_map[i] = Some(placed.added[k]);
+    }
+    let mut result = Placement { molecule: placed.molecule, atom_map, bond_map: Vec::new(), added: Vec::new() };
+    result.bond_map = molecule
+        .bonds
+        .iter()
+        .map(|x| {
+            let (u, v) = (result.atom_map[x.atom_a]?, result.atom_map[x.atom_b]?);
+            result.molecule.bonds.iter().position(|y| (y.atom_a == u && y.atom_b == v) || (y.atom_a == v && y.atom_b == u))
+        })
+        .collect();
+    // The moving piece's atom makes room too (for a multiple bond).
+    let end = result.atom_map[moving_host].unwrap();
+    let fixed = fix_hydrogens(&result.molecule, end, &HashSet::new(), view);
+    Ok(then(result, fixed))
 }
 
 /// Hydrogens an atom should have for its usual valence, given its other
 /// bonds (orders read from the distances, aromatic 1.5); `None` for metals.
-fn wanted_hydrogens(z: &[u32], p: &[DVec3], neighbors: &[Vec<usize>], atom: usize, element: u32) -> Option<usize> {
+fn wanted_hydrogens(z: &[u32], p: &[DVec3], neighbors: &[Vec<usize>], known: &KnownOrders, atom: usize, element: u32) -> Option<usize> {
     let valence = usual_valence(element)?;
     let heavy: Vec<usize> = neighbors[atom].iter().copied().filter(|&j| z[j] != 1 || neighbors[j].len() != 1).collect();
-    let orders = bond_order_sum(z, p, neighbors, &heavy, atom, element);
+    let orders = bond_order_sum(z, p, neighbors, known, &heavy, atom, element);
     Some((f64::from(valence) - orders + 0.25).floor().max(0.0) as usize)
 }
 
@@ -493,7 +772,8 @@ pub fn add_hydrogens(molecule: &Molecule, bonds: &[(usize, usize)], atoms: &[usi
             let z = &result.molecule.atomic_numbers;
             let p: Vec<DVec3> = result.molecule.positions.iter().map(|v| v.as_dvec3()).collect();
             let neighbors = neighbor_lists(z.len(), &drawn);
-            let Some(wanted) = wanted_hydrogens(z, &p, &neighbors, atom, element) else { break };
+            let known = known_orders(&result.molecule);
+            let Some(wanted) = wanted_hydrogens(z, &p, &neighbors, &known, atom, element) else { break };
             if terminal_hydrogens(z, &neighbors, atom).len() >= wanted {
                 break;
             }
@@ -518,7 +798,7 @@ pub fn change_element_adjusting(molecule: &Molecule, bonds: &[(usize, usize)], a
     }
     let p: Vec<DVec3> = changed.positions.iter().map(|v| v.as_dvec3()).collect();
     let neighbors = neighbor_lists(p.len(), bonds);
-    let Some(wanted) = wanted_hydrogens(&changed.atomic_numbers, &p, &neighbors, atom, atomic_number) else { return result };
+    let Some(wanted) = wanted_hydrogens(&changed.atomic_numbers, &p, &neighbors, &known_orders(&changed), atom, atomic_number) else { return result };
     let hydrogens = terminal_hydrogens(&changed.atomic_numbers, &neighbors, atom);
     if hydrogens.len() > wanted {
         let extra: Vec<usize> = hydrogens[wanted..].to_vec();
@@ -558,6 +838,11 @@ pub fn group_from_selection(molecule: &Molecule, bonds: &[(usize, usize)], selec
         atomic_numbers: atoms.iter().map(|&a| molecule.atomic_numbers[a]).collect(),
         positions: atoms.iter().map(|&a| (p(a) - p(attach)).as_vec3()).collect(),
         attach: Some(Attachment { atom: at, toward: (p(outside) - p(attach)).normalize().as_vec3(), order }),
+        bonds: molecule
+            .bonds
+            .iter()
+            .filter_map(|b| Some((atoms.iter().position(|&x| x == b.atom_a)?, atoms.iter().position(|&x| x == b.atom_b)?, b.order)))
+            .collect(),
     })
 }
 

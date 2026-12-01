@@ -63,7 +63,7 @@ impl Trajectory {
                     let d = p[a].distance(p[b]);
                     d > 0.1 && d < reach
                 }) {
-                    bonds.push(Bond { atom_a: a, atom_b: b });
+                    bonds.push(Bond::new(a, b));
                 }
             }
         }

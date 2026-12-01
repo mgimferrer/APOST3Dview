@@ -253,7 +253,7 @@ impl App {
                     None => {
                         if ui.button("Create bond").clicked() {
                             let structure = &mut self.structures[active];
-                            structure.molecule.bonds.push(Bond { atom_a: a, atom_b: b });
+                            structure.molecule.bonds.push(Bond::new(a, b));
                             structure.bond_styles.push(BondVisualStyle::Single);
                             self.rebuild_geometry();
                         }

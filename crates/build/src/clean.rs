@@ -42,6 +42,10 @@ pub struct CleanOptions {
     /// A point group to keep exactly: its operations about `center` and,
     /// for each, where every atom goes.
     pub symmetry: Option<KeptSymmetry>,
+    /// Bonds whose order is known (set, or from a file that records it):
+    /// atom pairs and the order (aromatic 1.5). The others' orders are read
+    /// from their lengths.
+    pub orders: Vec<(usize, usize, f64)>,
 }
 
 /// A point group's operations, as the atoms permute under them.
@@ -156,6 +160,8 @@ pub(crate) struct Model {
 
 pub(crate) fn build_model(z: &[u32], p: &[DVec3], bonds: &[(usize, usize)], options: &CleanOptions) -> Model {
     let n = z.len();
+    let known: std::collections::HashMap<(usize, usize), f64> = options.orders.iter().map(|&(a, b, o)| ((a.min(b), a.max(b)), o)).collect();
+    let is_known = |a: usize, b: usize| known.contains_key(&(a.min(b), a.max(b)));
     let mut neighbors = vec![Vec::new(); n];
     let mut pairs: Vec<(usize, usize, f64)> = Vec::new();
     for &(a, b) in bonds {
@@ -164,7 +170,8 @@ pub(crate) fn build_model(z: &[u32], p: &[DVec3], bonds: &[(usize, usize)], opti
         }
         neighbors[a].push(b);
         neighbors[b].push(a);
-        pairs.push((a, b, bond_target(z[a], z[b], p[a].distance(p[b])).0));
+        let order = known.get(&(a.min(b), a.max(b))).copied().unwrap_or_else(|| bond_target(z[a], z[b], p[a].distance(p[b])).0);
+        pairs.push((a, b, order));
     }
     // A ligand atom's metal is one of its electron domains when it bonds
     // to it on its own (σ: the C of CO or CN); not when a neighbour bonds to
@@ -188,7 +195,10 @@ pub(crate) fn build_model(z: &[u32], p: &[DVec3], bonds: &[(usize, usize)], opti
         let ring_bonds: Vec<(usize, usize)> = (0..ring.len()).map(|k| (ring[k], ring[(k + 1) % ring.len()])).collect();
         if atoms_ok && ring_bonds.iter().filter(|&&(a, b)| bond_ok(a, b)).count() * 2 >= ring.len() {
             for (a, b) in ring_bonds {
-                aromatic.insert((a.min(b), a.max(b)));
+                // A known order (a Kekulé structure set by hand) stays.
+                if !is_known(a, b) {
+                    aromatic.insert((a.min(b), a.max(b)));
+                }
             }
         }
     }
@@ -209,7 +219,7 @@ pub(crate) fn build_model(z: &[u32], p: &[DVec3], bonds: &[(usize, usize)], opti
         for pair in pairs.iter_mut() {
             let (a, b, order) = *pair;
             let over = |i: usize| valence(i).is_some_and(|v| total[i] > v + 1.6);
-            if order > 1.0 && !aromatic.contains(&(a.min(b), a.max(b))) && (over(a) || over(b)) {
+            if order > 1.0 && !aromatic.contains(&(a.min(b), a.max(b))) && !is_known(a, b) && (over(a) || over(b)) {
                 pair.2 = 1.0;
             }
         }

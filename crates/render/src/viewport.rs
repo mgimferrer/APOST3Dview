@@ -898,7 +898,7 @@ impl ViewportResources {
     ) {
         let atom_data = build_atom_instances(molecule, hidden_atoms, atom_colors, &sizes.base);
         let bond_data = if sizes.bond_radius.is_some() {
-            build_bond_instances(molecule, hidden_atoms, hidden_bonds, bond_styles, atom_colors, bond_scales)
+            build_bond_instances(molecule, hidden_atoms, hidden_bonds, bond_styles, atom_colors, bond_scales, sizes.multiples.zip(sizes.bond_radius))
         } else {
             Vec::new()
         };

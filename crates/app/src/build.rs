@@ -451,11 +451,20 @@ impl App {
             None
         };
         let held = if settings.hold_selected { self.structures[active].selected_atoms.clone() } else { Vec::new() };
-        let options = apost3dview_build::CleanOptions { held, ideal_metals: settings.ideal_metals, twist: settings.staggered, symmetry: symmetry.as_ref().map(|(_, s)| s.clone()) };
+        let options = apost3dview_build::CleanOptions {
+            held,
+            ideal_metals: settings.ideal_metals,
+            twist: settings.staggered,
+            symmetry: symmetry.as_ref().map(|(_, s)| s.clone()),
+            orders: Vec::new(),
+        };
         let mut moved = 0.0;
         let done = self.edit(|s| {
             let hidden = s.drawn_hidden_bonds();
             let bonds: Vec<(usize, usize)> = s.molecule.bonds.iter().enumerate().filter(|(k, _)| !hidden.contains(k)).map(|(_, b)| (b.atom_a, b.atom_b)).collect();
+            // Known orders (set, added with them, from a group) as they are.
+            let orders = s.molecule.bonds.iter().filter_map(|b| Some((b.atom_a, b.atom_b, b.order?.value()))).collect();
+            let options = apost3dview_build::CleanOptions { orders, ..options.clone() };
             let result = apost3dview_build::clean(&s.molecule.atomic_numbers, &s.molecule.positions, &bonds, &options);
             moved = result.largest_move;
             Ok(Edited::Positions(result.positions))

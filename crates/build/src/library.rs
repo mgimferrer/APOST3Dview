@@ -11,6 +11,8 @@ use apost3dview_core::{atomic_number_from_symbol, element_data};
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
 
+use apost3dview_core::BondOrder;
+
 use crate::place::{Attachment, Fragment, FragmentKind};
 
 /// Where an entry is listed.
@@ -89,6 +91,11 @@ struct FileEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     order: Option<f64>,
     atoms: String,
+    /// Bonds with their orders, one per line: two 1-based atoms and the
+    /// order (1, 2, 3, aromatic, or ? when unknown). Absent: found by
+    /// distance.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    bonds: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -120,8 +127,29 @@ fn write_atoms(z: &[u32], p: &[Vec3]) -> String {
     z.iter().zip(p).map(|(z, v)| format!("{:<2} {:>10.5} {:>10.5} {:>10.5}\n", element_data(*z).symbol, v.x, v.y, v.z)).collect()
 }
 
+/// Bond lines "a b order" (1-based atoms).
+fn read_bonds(text: &str, atoms: usize) -> Result<Vec<(usize, usize, Option<BondOrder>)>, String> {
+    let mut out = Vec::new();
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        let atom = |k: usize| parts.get(k).and_then(|x| x.parse::<usize>().ok()).filter(|a| (1..=atoms).contains(a)).map(|a| a - 1);
+        let (Some(a), Some(b)) = (atom(0), atom(1)) else { return Err(format!("not a bond line: {line}")) };
+        let order = match parts.get(2).copied() {
+            None | Some("?") => None,
+            Some(name) => Some(BondOrder::from_name(name).ok_or_else(|| format!("unknown bond order {name}"))?),
+        };
+        out.push((a, b, order));
+    }
+    Ok(out)
+}
+
+fn write_bonds(bonds: &[(usize, usize, Option<BondOrder>)]) -> String {
+    bonds.iter().map(|(a, b, o)| format!("{} {} {}\n", a + 1, b + 1, o.map_or("?", |o| o.name()))).collect()
+}
+
 fn entry_from_file(e: FileEntry) -> Result<LibraryEntry, String> {
     let (atomic_numbers, positions) = read_atoms(&e.atoms).map_err(|why| format!("{}: {why}", e.key))?;
+    let bonds = read_bonds(&e.bonds, atomic_numbers.len()).map_err(|why| format!("{}: {why}", e.key))?;
     let kind = e.tab.kind();
     let attach = match (kind, e.attach, e.toward) {
         (FragmentKind::Molecule, _, _) => None,
@@ -130,7 +158,7 @@ fn entry_from_file(e: FileEntry) -> Result<LibraryEntry, String> {
         }
         _ => return Err(format!("{}: a group or ligand needs its attaching atom and direction", e.key)),
     };
-    Ok(LibraryEntry { key: e.key, label: e.label, name: e.name, tab: e.tab, find: e.find, source: e.source, fragment: Fragment { kind, atomic_numbers, positions, attach } })
+    Ok(LibraryEntry { key: e.key, label: e.label, name: e.name, tab: e.tab, find: e.find, source: e.source, fragment: Fragment { kind, atomic_numbers, positions, attach, bonds } })
 }
 
 /// Reads a library file.
@@ -158,6 +186,7 @@ pub fn write_library(header: &str, entries: &[LibraryEntry]) -> String {
                 }),
                 order: e.fragment.attach.map(|a| a.order),
                 atoms: write_atoms(&e.fragment.atomic_numbers, &e.fragment.positions),
+                bonds: write_bonds(&e.fragment.bonds),
             })
             .collect(),
     };
@@ -227,7 +256,7 @@ pub fn group_from_xyz(name: &str, text: &str) -> Result<LibraryEntry, String> {
         tab: Tab::Mine,
         find: String::new(),
         source: "your own group".into(),
-        fragment: Fragment { kind, atomic_numbers, positions, attach },
+        fragment: Fragment { kind, atomic_numbers, positions, attach, bonds: Vec::new() },
     })
 }
 

@@ -23,7 +23,8 @@ pub use internal::{
 };
 pub use library::{group_from_xyz, group_to_xyz, library, parse_library, write_library, LibraryEntry, Tab};
 pub use place::{
-    add_hydrogens, bond_length, change_element_adjusting, element_fragment, free_direction, group_from_selection, place, usual_valence, Attachment, Fragment, FragmentKind, Placement, Site, View,
+    add_hydrogens, bond_length, change_element_adjusting, element_fragment, element_fragment_with, fix_hydrogens, free_direction, group_from_selection, join, known_orders, place, set_bond_order,
+    takes_order, usual_valence, Attachment, Fragment, FragmentKind, KnownOrders, Placement, Site, View,
 };
 pub use rebuild::rebuild;
 pub use sides::{moving_atoms, Graph, Which};

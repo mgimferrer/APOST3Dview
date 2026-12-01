@@ -35,7 +35,7 @@ pub fn delete_atoms(molecule: &Molecule, atoms: &[usize]) -> Deleted {
     for (k, bond) in molecule.bonds.iter().enumerate() {
         if let (Some(a), Some(b)) = (atom_map.get(bond.atom_a).copied().flatten(), atom_map.get(bond.atom_b).copied().flatten()) {
             bond_map[k] = Some(bonds.len());
-            bonds.push(Bond { atom_a: a, atom_b: b });
+            bonds.push(Bond { atom_a: a, atom_b: b, order: bond.order });
         }
     }
     Deleted { molecule: Molecule { atomic_numbers, positions, bonds }, atom_map, bond_map }

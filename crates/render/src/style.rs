@@ -46,6 +46,38 @@ pub struct MoleculeStyleSettings {
     pub thin_stick_radius: f32,
     /// Space-filling: multiplier on the van der Waals radii.
     pub space_filling_scale: f32,
+    /// How bonds of known order (double, triple, aromatic) are drawn.
+    /// Not written while it is the default, so older sessions' text stays.
+    #[serde(skip_serializing_if = "MultipleBonds::is_default")]
+    pub multiple_bonds: MultipleBonds,
+}
+
+/// How double, triple and aromatic bonds are drawn: parallel sticks, side
+/// by side in the plane of the atoms' other bonds. Only bonds whose order
+/// is known (set, or from a file or group that records it) are drawn so.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct MultipleBonds {
+    /// Draw them (otherwise every bond is one stick, as before).
+    pub shown: bool,
+    /// Distance between neighbouring sticks' axes, in bond radii.
+    pub spacing: f32,
+    /// Each stick's radius, as a fraction of the bond radius: double
+    /// (and aromatic), triple.
+    pub double_stick: f32,
+    pub triple_stick: f32,
+}
+
+impl Default for MultipleBonds {
+    fn default() -> Self {
+        Self { shown: true, spacing: 1.7, double_stick: 0.6, triple_stick: 0.5 }
+    }
+}
+
+impl MultipleBonds {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// The ball-and-stick bond radius (`Material::default`), so sticks look
@@ -55,7 +87,7 @@ pub const THIN_STICK_RADIUS: f32 = 0.06;
 
 impl Default for MoleculeStyleSettings {
     fn default() -> Self {
-        Self { style: MoleculeStyle::BallAndStick, stick_radius: STICK_RADIUS, thin_stick_radius: THIN_STICK_RADIUS, space_filling_scale: 1.0 }
+        Self { style: MoleculeStyle::BallAndStick, stick_radius: STICK_RADIUS, thin_stick_radius: THIN_STICK_RADIUS, space_filling_scale: 1.0, multiple_bonds: MultipleBonds::default() }
     }
 }
 
@@ -100,6 +132,8 @@ pub struct DrawnSizes {
     /// Each atom's ball-and-stick radius: halos, envelopes and atom names
     /// are never smaller than this, so they read the same in every style.
     pub ball: Vec<f32>,
+    /// How bonds of known order are drawn (`None`: as single sticks).
+    pub multiples: Option<MultipleBonds>,
 }
 
 impl DrawnSizes {
@@ -138,7 +172,8 @@ impl DrawnSizes {
                 thickest.iter().zip(&ball).map(|(t, &b)| t.map_or(b, |t| stick * t)).collect()
             }
         };
-        Self { base, scale, bond_radius: settings.draws_bonds().then_some(gpu_bond_radius), ball }
+        let multiples = (settings.draws_bonds() && settings.multiple_bonds.shown).then_some(settings.multiple_bonds);
+        Self { base, scale, bond_radius: settings.draws_bonds().then_some(gpu_bond_radius), ball, multiples }
     }
 
     /// Ball and stick with the given sizes (no hidden bonds matter).
@@ -169,7 +204,7 @@ mod tests {
         Molecule {
             atomic_numbers: vec![8, 1, 1, 11],
             positions: vec![Vec3::ZERO, Vec3::new(0.96, 0.0, 0.0), Vec3::new(-0.24, 0.93, 0.0), Vec3::new(5.0, 0.0, 0.0)],
-            bonds: vec![Bond { atom_a: 0, atom_b: 1 }, Bond { atom_a: 0, atom_b: 2 }],
+            bonds: vec![Bond::new(0, 1), Bond::new(0, 2)],
         }
     }
 

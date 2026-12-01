@@ -2,7 +2,8 @@ use std::collections::HashSet;
 
 use bytemuck::{Pod, Zeroable};
 
-use apost3dview_core::{element_data, Molecule};
+use apost3dview_core::{element_data, BondOrder, Molecule};
+use glam::Vec3;
 
 use crate::style::DrawnSizes;
 
@@ -74,6 +75,7 @@ pub fn build_atom_instances(molecule: &Molecule, hidden_atoms: &HashSet<usize>, 
         .collect()
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn build_bond_instances(
     molecule: &Molecule,
     hidden_atoms: &HashSet<usize>,
@@ -81,8 +83,17 @@ pub fn build_bond_instances(
     bond_styles: &[BondVisualStyle],
     atom_colors: Option<&[[f32; 3]]>,
     bond_scales: Option<&[f32]>,
+    multiples: Option<(crate::MultipleBonds, f32)>,
 ) -> Vec<BondInstance> {
     let mut instances = Vec::with_capacity(molecule.bonds.len() * 2);
+    // Neighbours, for the plane multiple bonds lie in.
+    let mut neighbors: Vec<Vec<(usize, Option<BondOrder>)>> = vec![Vec::new(); molecule.positions.len()];
+    if multiples.is_some() {
+        for b in &molecule.bonds {
+            neighbors[b.atom_a].push((b.atom_b, b.order));
+            neighbors[b.atom_b].push((b.atom_a, b.order));
+        }
+    }
     for (bond_index, bond) in molecule.bonds.iter().enumerate() {
         if hidden_bonds.contains(&bond_index) {
             continue;
@@ -105,27 +116,67 @@ pub fn build_bond_instances(
         } else {
             (atom_color(molecule, atom_colors, bond.atom_a), atom_color(molecule, atom_colors, bond.atom_b))
         };
-        let midpoint = (a + b) * 0.5;
-
-        for (start, end, color) in [(a, midpoint, color_a), (midpoint, b, color_b)] {
-            let segment = end - start;
-            let length = segment.length();
-            if length < 1e-5 {
-                continue;
+        let scale = bond_scales.and_then(|s| s.get(bond_index).copied()).unwrap_or(1.0);
+        // The sticks: (offset from the axis, radius scale, dashed). One,
+        // as always, unless the order is known and multiple.
+        let sticks: Vec<(Vec3, f32, f32)> = match (multiples, bond.order, is_transition_state) {
+            (Some((look, radius)), Some(order), false) if order != BondOrder::Single => {
+                let side = bond_side(molecule, &neighbors, bond.atom_a, bond.atom_b);
+                let step = side * (look.spacing * radius * scale);
+                let (d, t) = (look.double_stick * scale, look.triple_stick * scale);
+                match order {
+                    BondOrder::Double => vec![(-step * 0.5, d, 0.0), (step * 0.5, d, 0.0)],
+                    BondOrder::Triple => vec![(-step, t, 0.0), (Vec3::ZERO, t, 0.0), (step, t, 0.0)],
+                    _ => vec![(-step * 0.5, d, 0.0), (step * 0.5, d * 0.8, 1.0)],
+                }
             }
-            let axis = segment / length;
-            let center = (start + end) * 0.5;
-            instances.push(BondInstance {
-                center: center.to_array(),
-                length,
-                axis: axis.to_array(),
-                dashed,
-                color,
-                radius_scale: bond_scales.and_then(|s| s.get(bond_index).copied()).unwrap_or(1.0),
-            });
+            _ => vec![(Vec3::ZERO, scale, dashed)],
+        };
+        let midpoint = (a + b) * 0.5;
+        for (offset, radius_scale, dashed) in sticks {
+            for (start, end, color) in [(a, midpoint, color_a), (midpoint, b, color_b)] {
+                let segment = end - start;
+                let length = segment.length();
+                if length < 1e-5 {
+                    continue;
+                }
+                let axis = segment / length;
+                let center = (start + end) * 0.5 + offset;
+                instances.push(BondInstance { center: center.to_array(), length, axis: axis.to_array(), dashed, color, radius_scale });
+            }
         }
     }
     instances
+}
+
+/// The unit direction, perpendicular to bond a-b, its extra sticks are set
+/// along: toward a neighbour's bond, in its plane (into the ring for a
+/// ring bond: a neighbour bonded by a known aromatic or double order first,
+/// then a heavy one); any perpendicular for a bond with no other neighbours
+/// (CO2).
+fn bond_side(molecule: &Molecule, neighbors: &[Vec<(usize, Option<BondOrder>)>], a: usize, b: usize) -> Vec3 {
+    let p = &molecule.positions;
+    let axis = (p[b] - p[a]).normalize_or_zero();
+    let from_a = neighbors[a].iter().filter(|&&(c, _)| c != b).map(|&(c, o)| (a, c, o));
+    let from_b = neighbors[b].iter().filter(|&&(c, _)| c != a).map(|&(c, o)| (b, c, o));
+    let mut best: Option<(i32, Vec3)> = None;
+    for (from, c, order) in from_a.chain(from_b) {
+        let v = p[c] - p[from];
+        let perp = v - axis * v.dot(axis);
+        if perp.length() < 1e-3 {
+            continue;
+        }
+        let rank = match order {
+            Some(BondOrder::Aromatic) => 3,
+            Some(BondOrder::Double) => 2,
+            _ if molecule.atomic_numbers[c] != 1 => 1,
+            _ => 0,
+        };
+        if best.is_none_or(|(r, _)| rank > r) {
+            best = Some((rank, perp.normalize()));
+        }
+    }
+    best.map_or_else(|| axis.any_orthonormal_vector(), |(_, v)| v)
 }
 
 /// Slightly larger than the real atoms, so the halo peeks out as a visible

@@ -667,7 +667,7 @@ impl App {
         let valid = |atoms: &[usize]| atoms.iter().all(|&a| a >= 1 && a <= n_atoms);
         for &[a, b] in state.added_bonds.iter().filter(|p| valid(&p[..])) {
             if find_bond_between(&structure.molecule, a - 1, b - 1).is_none() {
-                structure.molecule.bonds.push(Bond { atom_a: a - 1, atom_b: b - 1 });
+                structure.molecule.bonds.push(Bond::new(a - 1, b - 1));
                 structure.bond_styles.push(BondVisualStyle::Single);
             }
         }
