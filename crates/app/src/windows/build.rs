@@ -224,15 +224,43 @@ impl App {
     /// The edits on the selection.
     fn show_build_edits(&mut self, ui: &mut egui::Ui, active: usize) {
         let selected = self.structures[active].selected_atoms.clone();
+        let bonds = self.structures[active].selected_bonds.len();
         match selected.len() {
-            0 => {
-                ui.label(RichText::new("Select atoms to edit: 2 for a distance, 3 for an angle, 4 for a dihedral, any to move, delete or change.").small().weak());
+            0 if bonds == 0 => {
+                ui.label(RichText::new("Select atoms to edit: 2 for a distance, 3 for an angle, 4 for a dihedral, any to move, delete or change. Click a bond to set its order.").small().weak());
             }
             2..=4 => self.show_value_edit(ui, active, &selected),
             _ => {}
         }
         if selected.len() == 2 {
             self.show_turn_edit(ui, active, &selected);
+            ui.horizontal(|ui| {
+                if ui.button("Bond (B)").on_hover_text("A bond between the two atoms; nothing moves").clicked() {
+                    self.bond_selected_atoms();
+                }
+                if ui
+                    .button("Join (J)")
+                    .on_hover_text("Two hydrogens: they go and their atoms bond. Two atoms: each gives up a hydrogen. Of two pieces the smaller moves into place; in one piece a ring closes. With the Bond order of the Add section.")
+                    .clicked()
+                {
+                    self.join_selected_atoms();
+                }
+            });
+        }
+        if bonds > 0 {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(if bonds == 1 { "Bond order:".to_string() } else { format!("{bonds} bonds' order:") });
+                for (order, name) in [
+                    (apost3dview_core::BondOrder::Single, "Single (1)"),
+                    (apost3dview_core::BondOrder::Double, "Double (2)"),
+                    (apost3dview_core::BondOrder::Triple, "Triple (3)"),
+                    (apost3dview_core::BondOrder::Aromatic, "Aromatic (4)"),
+                ] {
+                    if ui.button(name).on_hover_text("With Adjust hydrogens ticked, both atoms gain or lose hydrogens and take their new shape").clicked() {
+                        self.set_selected_bond_orders(order);
+                    }
+                }
+            });
         }
         if !selected.is_empty() {
             ui.separator();
@@ -290,7 +318,31 @@ impl App {
                 set = true;
             }
         });
+        // The ruler: the molecule follows while it is dragged.
+        let (low, high) = match atoms.len() {
+            2 => (unit.from_angstrom(0.5), unit.from_angstrom(4.0).max(current * 1.5)),
+            3 => (1.0, 179.0),
+            _ => (-180.0, 180.0),
+        };
+        let mut slid = current;
+        let slider = ui.add(egui::Slider::new(&mut slid, low..=high).show_value(false)).on_hover_text("Drag: the molecule follows (one undo step per drag)");
+        let mut slide = None;
+        if slider.changed() {
+            slide = Some((slid, !self.build.slider_live));
+            self.build.slider_live = true;
+        }
+        if slider.drag_stopped() || !slider.dragged() {
+            self.build.slider_live = false;
+        }
         self.show_moves(ui, &last, side, halves, true);
+        if let Some((value, first)) = slide {
+            let saved = self.build.moves;
+            if !self.moves_available(side, halves) {
+                self.build.moves = Moves::Alone;
+            }
+            self.set_selected_value_from_slider(value, first);
+            self.build.moves = saved;
+        }
         if set {
             match number(&self.build.value_text) {
                 Some(value) => {

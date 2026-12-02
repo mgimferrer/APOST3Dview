@@ -5,7 +5,7 @@
 //! Area: Build (see `areas.rs`).
 
 use apost3dview_build::{LibraryEntry, Tab};
-use apost3dview_core::element_data;
+use apost3dview_core::{element_data, BondOrder};
 use egui::RichText;
 
 use crate::app::App;
@@ -63,6 +63,19 @@ impl App {
             if self.build.add.table_open {
                 self.show_periodic_table(ui, &picked);
             }
+            ui.horizontal(|ui| {
+                ui.label("Bond:");
+                for (order, name) in [(BondOrder::Single, "single (1)"), (BondOrder::Double, "double (2)"), (BondOrder::Triple, "triple (3)")] {
+                    if ui
+                        .selectable_label(self.build.add.order == order, name)
+                        .on_hover_text("The bond an element is added with: C gives CH3, =CH2 or ≡CH; the atom it goes on gives up the hydrogens it no longer has room for")
+                        .clicked()
+                    {
+                        self.build.add.order = order;
+                        self.build.add.plan = None;
+                    }
+                }
+            });
             let entries = self.add_entries();
             let query = self.build.add.find.trim().to_lowercase();
             if query.is_empty() {

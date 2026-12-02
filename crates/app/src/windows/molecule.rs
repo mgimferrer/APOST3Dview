@@ -166,6 +166,31 @@ impl App {
         }
     }
 
+    /// Bond orders: drawn or not, read from the distances or from APOST-3D,
+    /// cleared.
+    fn show_bond_orders(&mut self, ui: &mut egui::Ui, active: usize) {
+        let known = self.structures[active].molecule.bonds.iter().any(|b| b.order.is_some());
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Bond orders:");
+            let mut shown = self.molecule_style.multiple_bonds.shown;
+            if ui.checkbox(&mut shown, "Shown").on_hover_text("Double, triple and aromatic bonds drawn as two or three sticks, where their order is known").changed() {
+                self.molecule_style.multiple_bonds.shown = shown;
+                self.molecule_style_changed();
+            }
+            if ui.button("From distances").on_hover_text("Reads every bond's order from its length (aromatic rings found as such); bonds to metals are left out").clicked() {
+                self.bond_orders_from_distances(active);
+            }
+            if self.has_apost_bond_orders(active)
+                && ui.button("From APOST-3D").on_hover_text("APOST-3D's bond orders, rounded: from 2.5 triple, from 1.7 double, in a ring from 1.15 aromatic, outside rings from 1.5 double, otherwise single; bonds to metals are left out").clicked()
+            {
+                self.bond_orders_from_apost(active);
+            }
+            if known && ui.button("Forget").on_hover_text("Every bond drawn as one stick again").clicked() {
+                self.clear_bond_orders(active);
+            }
+        });
+    }
+
     /// One-line pointers to what else this structure has, so a new user
     /// finds orbital generation and the APOST-3D results without knowing
     /// which window holds them.
@@ -194,6 +219,7 @@ impl App {
 
     fn show_display_settings(&mut self, ui: &mut egui::Ui, active: usize) {
         self.show_molecule_style(ui);
+        self.show_bond_orders(ui, active);
         ui.horizontal(|ui| {
             ui.label("Labels:");
             ui.selectable_value(&mut self.atom_label_mode, AtomLabelMode::None, "None");

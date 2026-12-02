@@ -44,6 +44,8 @@ The new bond has the typical length for its two atoms (the same table **Clean (C
 
 A ligand takes one site of a metal. Ligands that bind through several atoms (chelates, pincers, η5 rings) are not offered yet.
 
+**Bond:** **single (1)**, **double (2)** or **triple (3)** says what bond an element is added with, and stays chosen like the element: with C, a click on a hydrogen gives CH3, =CH2 or ≡CH; with N, NH2, =NH or ≡N; with O, OH or =O. The atom it goes on gives up the hydrogens it no longer has room for, and its remaining hydrogens take its new shape (a CH3 becoming =CH- turns flat); its heavy neighbours never move. The status bar says so before the click ("Click to replace H4 by =CH2 (its atom gives up 1 more H)"), and says why when the element makes no such bond (O makes no triple bond). On a metal nothing is given up: an oxo (=O), imido or alkylidene ligand bonds as it is. A lone hydrogen added to a full atom doesn't replace anything: it protonates (H3O+, NH4+).
+
 **Add hydrogens** gives the selected atoms (all atoms when none is selected) the hydrogens their usual valence asks for, and **Remove hydrogens** removes theirs. **Mirror** makes the mirror image, reflected left to right as seen: the other enantiomer. **New molecule** starts a new structure, without a file, from what is picked (methane with **Select**), so you can build from nothing; it is written into sessions like an unsaved copy.
 
 ### Your own groups
@@ -53,6 +55,15 @@ Select the atoms of a group in any structure, for example a ligand from a calcul
 ### Where the groups come from
 
 The common groups, rings and ligands are from Avogadro's fragment collection (BSD licence, which comes with the program as Avogadro-fragments-LICENSE.txt), the molecules and some ligands are PubChem 3D conformers, and the cAAC and Dipp are from a DFT structure (Chem. Sci. 2022, 13, 6583). The NHCs and a few groups are put together from those by the builder itself and tidied with Clean. A test checks every one: in one piece, no atoms too close, Clean changes its bond lengths by less than 0.2 Å, and placed it makes only the bond it should.
+
+## Bond orders, making bonds and joining pieces
+
+Click a bond to select it, then press <kbd>1</kbd>, <kbd>2</kbd>, <kbd>3</kbd> or <kbd>4</kbd>, or click **Single (1)**, **Double (2)**, **Triple (3)** or **Aromatic (4)**: the bond gets that order and, with **Adjust hydrogens** ticked, both its atoms gain or lose hydrogens and take their new shape. Ethane's C-C set to double gives ethylene, flat; to triple, acetylene; back to single, ethane. With several bonds selected, all of them change. A bond's order decides how it is drawn (see [Bond orders](molecule.md#bond-orders)), and **Clean (C)** keeps it.
+
+With two atoms selected:
+
+- **Bond (B)**, or <kbd>B</kbd>: a bond between them. Nothing moves.
+- **Join (J)**, or <kbd>J</kbd>: two hydrogens go and their atoms bond (two benzenes give biphenyl); two other atoms each give up a hydrogen to make room. When they are on two separate pieces, the smaller piece moves into place, at the typical bond length, turned where it has the most room, as an added group would. When they are on the same piece, a ring closes where it is: then **Clean (C)** or **Rebuild (Shift+C)** gives it its shape. The bond has the order chosen under **Bond:** in the Add section.
 
 ## Setting a distance, an angle or a dihedral
 
@@ -65,6 +76,8 @@ Select 2 atoms for a distance, 3 for an angle (the second is the vertex) or 4 fo
 - **Both sides, half each**: each end with its side, by half the change.
 
 The sides follow the bonds drawn. When the atoms are in one ring the sides can't move apart, and only the last atom moves (the window says so). To move a piece that the bonds join to the rest, hide the bond that joins it (Molecule window): it is cut there. To move two pieces together, join them with **Create bond**.
+
+Under the field, a slider sets the same value by dragging: the molecule follows while you drag, and one drag is one step for <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>Z</kbd>. Distances go from 0.5 to 4 Å, angles from 1 to 179°, dihedrals from -180 to 180°. What moves is what **Moves:** says.
 
 With 2 atoms selected, **Turn** turns the second atom's side about their bond by the angle typed, in degrees.
 

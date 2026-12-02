@@ -240,3 +240,34 @@ fn carbonyls_and_isocyanides_keep_their_triple_bonds() {
     let (_, p) = cleaned(&methyl_isocyanide, 0.05, &CleanOptions::default());
     assert!((distance(&p, 0, 1) - 1.14).abs() < 0.02, "C≡N {}", distance(&p, 0, 1));
 }
+
+#[test]
+fn orders_are_read_from_the_geometry() {
+    use apost3dview_core::BondOrder;
+    // Benzene aromatic, its C-H single; acetylene triple; CO2 double; a
+    // metal's bonds not read.
+    let (z, p) = split(&benzene());
+    let bonds = bonds_of(&z, &p);
+    let orders = guess_bond_orders(&z, &p, &bonds);
+    for (k, &(a, b)) in bonds.iter().enumerate() {
+        let expected = if z[a] == 6 && z[b] == 6 { BondOrder::Aromatic } else { BondOrder::Single };
+        assert_eq!(orders[k], Some(expected));
+    }
+    let acetylene = vec![(6, [0.0, 0.0, 0.6]), (6, [0.0, 0.0, -0.6]), (1, [0.0, 0.0, 1.66]), (1, [0.0, 0.0, -1.66])];
+    let (z, p) = split(&acetylene);
+    let bonds = bonds_of(&z, &p);
+    let cc = bonds.iter().position(|&(a, b)| z[a] == 6 && z[b] == 6).unwrap();
+    assert_eq!(guess_bond_orders(&z, &p, &bonds)[cc], Some(BondOrder::Triple));
+    let co2 = vec![(6, [0.0; 3]), (8, [1.16, 0.0, 0.0]), (8, [-1.16, 0.0, 0.0])];
+    let (z, p) = split(&co2);
+    let bonds = bonds_of(&z, &p);
+    assert!(guess_bond_orders(&z, &p, &bonds).iter().all(|o| *o == Some(BondOrder::Double)));
+    let (z, p) = split(&ferrocene());
+    let bonds = bonds_of(&z, &p);
+    let orders = guess_bond_orders(&z, &p, &bonds);
+    for (k, &(a, b)) in bonds.iter().enumerate() {
+        if z[a] == 26 || z[b] == 26 {
+            assert_eq!(orders[k], None);
+        }
+    }
+}

@@ -12,10 +12,10 @@
 use std::path::PathBuf;
 
 use apost3dview_build::{
-    add_hydrogens, change_element_adjusting, element_fragment, group_from_selection, group_from_xyz, group_to_xyz, library, place, Fragment, FragmentKind, LibraryEntry,
+    add_hydrogens, change_element_adjusting, element_fragment, element_fragment_with, group_from_selection, takes_order, group_from_xyz, group_to_xyz, library, place, Fragment, FragmentKind, LibraryEntry,
     Placement, Site, Tab, View,
 };
-use apost3dview_core::{element_data, Molecule};
+use apost3dview_core::{element_data, BondOrder, Molecule};
 use glam::Vec3;
 
 use crate::app::App;
@@ -38,6 +38,9 @@ pub(crate) enum Tool {
 /// The Add section's state.
 pub(crate) struct AddState {
     pub(crate) tool: Tool,
+    /// The order of the bond an element is added with (kept, as the
+    /// element is): =CH2 with C and double.
+    pub(crate) order: BondOrder,
     pub(crate) tab: Tab,
     pub(crate) find: String,
     /// Changing an element leaves its hydrogens as they are (the
@@ -62,6 +65,7 @@ impl Default for AddState {
     fn default() -> Self {
         Self {
             tool: Tool::Select,
+            order: BondOrder::Single,
             tab: Tab::Groups,
             find: String::new(),
             keep_hydrogens: false,
@@ -97,7 +101,7 @@ pub(crate) enum Action {
 /// preview, and the status line.
 #[derive(Clone)]
 pub(crate) struct Plan {
-    key: (usize, u64, Option<usize>, Tool, bool),
+    key: (usize, u64, Option<usize>, Tool, bool, BondOrder),
     action: Option<(Action, View)>,
     pub(crate) text: String,
     pub(crate) placement: Option<Placement>,
@@ -125,6 +129,30 @@ pub(crate) fn element_with_hydrogens(atomic_numbers: &[u32]) -> String {
         1 => format!("{symbol}H"),
         n => format!("{symbol}H{n}"),
     }
+}
+
+/// "=" or "≡" before a group added with a double or triple bond.
+fn order_prefix(order: BondOrder) -> &'static str {
+    match order {
+        BondOrder::Double => "=",
+        BondOrder::Triple => "≡",
+        _ => "",
+    }
+}
+
+fn order_word(order: BondOrder) -> &'static str {
+    match order {
+        BondOrder::Single => "single",
+        BondOrder::Double => "double",
+        BondOrder::Triple => "triple",
+        BondOrder::Aromatic => "aromatic",
+    }
+}
+
+/// How many old atoms besides one replaced hydrogen a placement removed
+/// (the hydrogens a multiple bond's atom gave up).
+fn given_up(before: usize, placement: &Placement) -> usize {
+    placement.atom_map.iter().take(before).filter(|m| m.is_none()).count().saturating_sub(1)
 }
 
 /// The atoms of a structure after an action, or why it can't be done.
@@ -175,8 +203,12 @@ impl App {
         match self.build.add.tool.clone() {
             Tool::Select => Err(String::new()),
             Tool::Element(element) => {
-                let fragment = element_fragment(element);
-                let label = element_with_hydrogens(&fragment.atomic_numbers);
+                let order = if element == 1 { BondOrder::Single } else { self.build.add.order };
+                if !takes_order(element, order) {
+                    return Err(format!("{} makes no {} bond: pick a lower order (1, 2)", element_data(element).symbol, order_word(order)));
+                }
+                let fragment = element_fragment_with(element, order);
+                let label = format!("{}{}", order_prefix(order), element_with_hydrogens(&fragment.atomic_numbers));
                 match target {
                     Target::Space(p) => Ok(Action::Place { fragment, site: space(p), label }),
                     Target::Atom(a) if z[a] == 1 && element == 1 => Err(format!("{} is already a hydrogen", atom_name(z, a))),
@@ -204,7 +236,14 @@ impl App {
     fn describe(&self, active: usize, action: &Action, placement: &Placement) -> String {
         let z = &self.structures[active].molecule.atomic_numbers;
         match action {
-            Action::Place { site: Site::Replace(h), label, .. } => format!("Click to replace {} by {label}", atom_name(z, *h)),
+            Action::Place { site: Site::Replace(h), label, .. } => {
+                let mut text = format!("Click to replace {} by {label}", atom_name(z, *h));
+                let given = given_up(z.len(), placement);
+                if given > 0 {
+                    text += &format!(" (its atom gives up {} more H)", given);
+                }
+                text
+            }
             Action::Place { site: Site::On(a), label, .. } if label == "H" => format!("Click to add an H to {}", atom_name(z, *a)),
             Action::Place { site: Site::On(a), label, .. } => format!("Click to attach {label} to {}", atom_name(z, *a)),
             Action::Place { label, fragment, .. } => {
@@ -242,7 +281,7 @@ impl App {
             Target::Space(_) => None,
         };
         let geometry = crate::symmetry::geometry_key(&self.structures[active].molecule);
-        let key = (active, geometry, atom, self.build.add.tool.clone(), self.build.add.keep_hydrogens);
+        let key = (active, geometry, atom, self.build.add.tool.clone(), self.build.add.keep_hydrogens, self.build.add.order);
         // Empty space follows the pointer: placed anew whenever it moves.
         if let Some(plan) = &self.build.add.plan
             && plan.key == key
@@ -284,6 +323,47 @@ impl App {
                 s.selected_atoms.push(atom);
                 self.rebuild_highlights();
             }
+        }
+    }
+
+    /// Sets the selected bonds' order; with Adjust hydrogens their atoms'
+    /// hydrogens follow (ethane's C-C to double gives ethylene).
+    pub(crate) fn set_selected_bond_orders(&mut self, order: BondOrder) {
+        let view = self.view_directions();
+        let adjust = !self.build.add.keep_hydrogens;
+        self.edit(|s| {
+            if s.selected_bonds.is_empty() {
+                return Err("Select the bonds first (click a bond).".into());
+            }
+            Ok(Edited::Changed(apost3dview_build::set_bond_orders(&s.molecule, &s.selected_bonds, Some(order), adjust, view)))
+        });
+    }
+
+    /// A bond between the two selected atoms (B).
+    pub(crate) fn bond_selected_atoms(&mut self) {
+        self.edit(|s| match *s.selected_atoms.as_slice() {
+            [a, b] => apost3dview_build::add_bond(&s.molecule, a, b).map(Edited::Changed),
+            _ => Err("Select two atoms to bond.".into()),
+        });
+    }
+
+    /// Joins the two selected atoms (J): a selected hydrogen goes and its
+    /// atom bonds; of two pieces the smaller moves into place; one piece
+    /// closes a ring. With the Bond choice's order.
+    pub(crate) fn join_selected_atoms(&mut self) {
+        let view = self.view_directions();
+        let order = self.build.add.order;
+        let mut ring = false;
+        let done = self.edit(|s| match *s.selected_atoms.as_slice() {
+            [a, b] => {
+                let pairs: Vec<(usize, usize)> = s.molecule.bonds.iter().map(|x| (x.atom_a, x.atom_b)).collect();
+                ring = apost3dview_build::Graph::new(s.molecule.atomic_numbers.len(), pairs).piece(a).contains(&b);
+                apost3dview_build::join(&s.molecule, a, b, order, view).map(Edited::Changed)
+            }
+            _ => Err("Select two atoms to join: two hydrogens (they go), or two atoms.".into()),
+        });
+        if done {
+            self.show_status(if ring { "Ring closed: Clean (C) or Rebuild (Shift+C) gives it its shape" } else { "Joined" });
         }
     }
 
@@ -546,6 +626,35 @@ impl App {
     pub fn set_groups_folder(&mut self, dir: PathBuf) {
         self.build.add.folder = Some(dir);
         self.build.add.own = None;
+    }
+
+    /// The order elements are added with (1, 2, 3).
+    pub fn build_set_add_order(&mut self, order: u32) {
+        self.build.add.order = match order {
+            2 => BondOrder::Double,
+            3 => BondOrder::Triple,
+            _ => BondOrder::Single,
+        };
+        self.build.add.plan = None;
+    }
+
+    /// The known orders of the active structure's bonds ("1", "2", "3",
+    /// "aromatic", "?" unknown), by 0-based atom pair.
+    pub fn bond_orders(&self) -> Vec<(usize, usize, String)> {
+        self.active_structure
+            .and_then(|i| self.structures.get(i))
+            .map(|s| s.molecule.bonds.iter().map(|b| (b.atom_a, b.atom_b, b.order.map_or("?".to_string(), |o| o.name().to_string()))).collect())
+            .unwrap_or_default()
+    }
+
+    /// Moves the value slider to `value` (a new drag when `first`).
+    pub fn build_slide(&mut self, value: f64, first: bool) {
+        self.set_selected_value_from_slider(value, first);
+    }
+
+    /// How many edits the active copy can undo.
+    pub fn undo_steps(&self) -> usize {
+        self.active_structure.and_then(|i| self.structures.get(i)).and_then(|s| s.build.as_ref()).map_or(0, |b| b.undo.len())
     }
 
     /// Types the name for "Save selection as a group".

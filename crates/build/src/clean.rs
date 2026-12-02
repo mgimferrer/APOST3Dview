@@ -158,9 +158,22 @@ pub(crate) struct Model {
     pub(crate) repel: Vec<(usize, usize, f64)>,
 }
 
-pub(crate) fn build_model(z: &[u32], p: &[DVec3], bonds: &[(usize, usize)], options: &CleanOptions) -> Model {
+/// The bonds' orders as Clean reads them: known ones as they are, the
+/// others the order whose typical length is closest; aromatic five- and
+/// six-membered rings 1.5; no first-row atom past its valence plus one
+/// formal charge. Also the neighbours, the neighbours that count as
+/// electron domains (`organic`) and the small rings found on the way.
+pub(crate) struct ReadOrders {
+    pub(crate) neighbors: Vec<Vec<usize>>,
+    pub(crate) organic: Vec<Vec<usize>>,
+    pub(crate) rings: Vec<Vec<usize>>,
+    pub(crate) pairs: Vec<(usize, usize, f64)>,
+    pub(crate) aromatic: std::collections::HashSet<(usize, usize)>,
+}
+
+pub(crate) fn read_orders(z: &[u32], p: &[DVec3], bonds: &[(usize, usize)], known_orders: &[(usize, usize, f64)]) -> ReadOrders {
     let n = z.len();
-    let known: std::collections::HashMap<(usize, usize), f64> = options.orders.iter().map(|&(a, b, o)| ((a.min(b), a.max(b)), o)).collect();
+    let known: std::collections::HashMap<(usize, usize), f64> = known_orders.iter().map(|&(a, b, o)| ((a.min(b), a.max(b)), o)).collect();
     let is_known = |a: usize, b: usize| known.contains_key(&(a.min(b), a.max(b)));
     let mut neighbors = vec![Vec::new(); n];
     let mut pairs: Vec<(usize, usize, f64)> = Vec::new();
@@ -205,12 +218,15 @@ pub(crate) fn build_model(z: &[u32], p: &[DVec3], bonds: &[(usize, usize)], opti
     // No atom of the first two rows beyond its valence (C 4, N 3, O 2, a
     // halogen 1) plus one formal charge (the O of C≡O, the N of an
     // isocyanide, nitro or azide): a multiple bond that would put it further
-    // is single (a crushed drawing makes short single bonds look triple).
+    // goes down an order (a crushed drawing makes short single bonds look
+    // triple).
     let valence = |i: usize| -> Option<f64> {
         let e = valence_electrons(z[i]);
         (z[i] <= 10 && !is_metal(z[i])).then(|| f64::from(e.min(8 - e)).clamp(1.0, 4.0))
     };
-    for _ in 0..3 {
+    // One order down at a time (CO2 read as two triples becomes two
+    // doubles, not two singles), until nothing is over.
+    for _ in 0..4 {
         let mut total = vec![0.0f64; n];
         for &(a, b, order) in &pairs {
             total[a] += order;
@@ -220,10 +236,37 @@ pub(crate) fn build_model(z: &[u32], p: &[DVec3], bonds: &[(usize, usize)], opti
             let (a, b, order) = *pair;
             let over = |i: usize| valence(i).is_some_and(|v| total[i] > v + 1.6);
             if order > 1.0 && !aromatic.contains(&(a.min(b), a.max(b))) && !is_known(a, b) && (over(a) || over(b)) {
-                pair.2 = 1.0;
+                pair.2 = if order > 2.5 { 2.0 } else { 1.0 };
             }
         }
     }
+    ReadOrders { neighbors, organic, rings, pairs, aromatic }
+}
+
+/// The orders of `bonds` read from the geometry, as Clean reads them
+/// (`read_orders`): aromatic rings aromatic, the others single, double or
+/// triple; bonds to metals not read (`None`).
+pub fn guess_bond_orders(z: &[u32], positions: &[Vec3], bonds: &[(usize, usize)]) -> Vec<Option<apost3dview_core::BondOrder>> {
+    let p: Vec<DVec3> = positions.iter().map(|v| v.as_dvec3()).collect();
+    let read = read_orders(z, &p, bonds, &[]);
+    bonds
+        .iter()
+        .map(|&(a, b)| {
+            if a >= z.len() || b >= z.len() || is_metal(z[a]) || is_metal(z[b]) {
+                return None;
+            }
+            if read.aromatic.contains(&(a.min(b), a.max(b))) {
+                return Some(apost3dview_core::BondOrder::Aromatic);
+            }
+            let order = read.pairs.iter().find(|&&(x, y, _)| (x, y) == (a, b) || (x, y) == (b, a))?.2;
+            apost3dview_core::BondOrder::from_value(order)
+        })
+        .collect()
+}
+
+pub(crate) fn build_model(z: &[u32], p: &[DVec3], bonds: &[(usize, usize)], options: &CleanOptions) -> Model {
+    let n = z.len();
+    let ReadOrders { neighbors, organic, rings, pairs, aromatic } = read_orders(z, p, bonds, &options.orders);
     let mut orders = vec![0.0f64; n];
     let mut model_bonds = Vec::new();
     for &(a, b, order) in &pairs {

@@ -354,6 +354,22 @@ fn editing_a_molecule() {
     sees_text(&guide, "Cmd/Ctrl+drag to turn");
 }
 
+/// "Looking at a molecule", Bond orders: [Fe(CO)6]2+ opened, its orders
+/// read from the distances: six C≡O drawn as three sticks.
+#[test]
+fn bond_orders_of_a_file() {
+    let mut guide = open(vec![example("FeCO6-EOS").join("FeCO6-EOS.fchk")]);
+    for label in ["Bond orders:", "Shown", "From distances"] {
+        sees(&guide, label);
+    }
+    click(&mut guide, "From distances");
+    sees(&guide, "Forget");
+    sees_text(&guide, "Bond orders from distances: 6 triple");
+    frame(&mut guide, 0.9, 0.4, 1.0);
+    settle(&mut guide);
+    snap_figure(&mut guide, "molecule-bond-orders", 1200, 750);
+}
+
 /// "Editing a molecule", Adding atoms and groups: tBu picked, the pointer
 /// on a hydrogen of ethane shows the group where it would go and says what
 /// a click does; the click replaces the hydrogen.
@@ -365,6 +381,9 @@ fn adding_atoms_and_groups() {
         sees(&guide, label);
     }
     sees_text(&guide, "Pick an element or a group");
+    for label in ["Bond:", "single (1)", "double (2)", "triple (3)"] {
+        sees(&guide, label);
+    }
     frame(&mut guide, 0.4, 0.25, 2.4);
     guide.state_mut().pan_view(0.9, 0.0);
     settle(&mut guide);
@@ -396,6 +415,14 @@ fn adding_atoms_and_groups() {
     guide.run_steps(3);
     sees_text(&guide, "Building: C2H6-OSLO-2CH3 (edited)");
     assert_eq!(guide.state().atomic_numbers().len(), 20);
+    // Two atoms selected: Bond (B) and Join (J); a bond selected: its order.
+    let z = guide.state().atomic_numbers();
+    let carbons: Vec<usize> = (0..z.len()).filter(|&i| z[i] == 6).take(2).collect();
+    guide.state_mut().select_atoms(&carbons);
+    guide.run_steps(3);
+    for label in ["Bond (B)", "Join (J)"] {
+        sees(&guide, label);
+    }
     click(&mut guide, "Ligands");
     for label in ["PPh3", "IPr", "SIPr", "IMes", "cAAC", "CO"] {
         sees(&guide, label);

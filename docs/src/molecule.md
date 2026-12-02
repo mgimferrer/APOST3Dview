@@ -35,6 +35,18 @@ Bonds are found from the distances between atoms. A bond that is missing, or one
 
 The colors are the same in every style. In the two stick styles, an atom without a visible bond (an ion, or an atom whose bonds you hid) stays a ball, so it doesn't disappear, and a bond drawn thicker by its bond order (APOST-3D results) gets joints as thick. Fragment envelopes, atom halos, their values and atom labels keep the size they have in **Ball and stick**, so APOST-3D pictures read the same in every style. Each style keeps its own sizes: switching to another style and back gives the same picture. Sessions and your own looks remember the style; the **Default** and **Publication** looks don't change it.
 
+### Bond orders
+
+Double, triple and aromatic bonds are drawn as two or three sticks where their order is known. A file opened usually doesn't say (an .fchk or .xyz has only atoms), so its bonds are drawn as one stick, as always, until you ask:
+
+![Fe(CO)6 2+ (the FeCO6-EOS example) with its bond orders read from the distances: six C≡O drawn as three sticks, the Fe-C bonds as one](images/molecule-bond-orders.png)
+
+- **From distances** reads every bond's order from its length, as **Clean (C)** does: aromatic rings are found as such (drawn as a solid stick and a dashed one inside the ring), the others are single, double or triple, and no atom gets more bonds than its valence allows (plus one formal charge, for the O of C≡O). Bonds to metals are left out.
+- **From APOST-3D**, for results with bond orders, rounds them: from 2.5 triple, from 1.7 double, in a ring from 1.15 aromatic (ferrocene's Cp C-C are 1.23), outside rings from 1.5 double, otherwise single. Bonds to metals are left out.
+- **Forget** draws every bond as one stick again. **Shown** switches the drawing off without forgetting them.
+
+They are never written into your files; sessions keep them. The parallel sticks lie in the plane of the atoms' other bonds; in the two stick styles an atom with such a bond gets a joint that holds all its sticks. In the [Build window](building.md) you can also set a bond's order yourself, and molecules built there come with theirs.
+
 ## Selecting atoms and bonds
 
 Click an atom to select it, and click more atoms to add them; click a selected atom again to take it out. A click on a bond selects the bond. To select many atoms at once, hold <kbd>Alt</kbd> (<kbd>Option</kbd> on a Mac) and drag a box around them. <kbd>Esc</kbd> clears the selection, and the bar along the bottom names what is selected.

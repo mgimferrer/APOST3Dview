@@ -216,6 +216,17 @@ struct StructureState {
     /// atoms written here (the session is then version 2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     edited: Option<build::EditedState>,
+    /// Bonds whose order is known, for a structure opened from a file
+    /// (1-based atoms and the order: "1", "2", "3", "aromatic"); a copy
+    /// written into the session keeps them with its bonds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    bond_orders: Vec<BondOrderState>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct BondOrderState {
+    atoms: [usize; 2],
+    order: String,
 }
 
 /// Where an aligned structure's coordinates sit in the shared frame
@@ -424,6 +435,11 @@ impl App {
                     frame_of_file: structure.file_frame.map(|k| k + 1),
                     frames: structure.frames.as_ref().map(frames::saved_frames),
                     edited: build::saved_edited(structure, base),
+                    bond_orders: if inline {
+                        Vec::new()
+                    } else {
+                        molecule.bonds.iter().filter_map(|b| Some(BondOrderState { atoms: [b.atom_a + 1, b.atom_b + 1], order: b.order?.name().to_string() })).collect()
+                    },
                 })
             })
             .collect();
@@ -669,6 +685,11 @@ impl App {
             if find_bond_between(&structure.molecule, a - 1, b - 1).is_none() {
                 structure.molecule.bonds.push(Bond::new(a - 1, b - 1));
                 structure.bond_styles.push(BondVisualStyle::Single);
+            }
+        }
+        for saved in state.bond_orders.iter().filter(|o| valid(&o.atoms[..])) {
+            if let Some(bond) = find_bond_between(&structure.molecule, saved.atoms[0] - 1, saved.atoms[1] - 1) {
+                structure.molecule.bonds[bond].order = apost3dview_core::BondOrder::from_name(&saved.order);
             }
         }
         for &[a, b] in state.dashed_bonds.iter().filter(|p| valid(&p[..])) {

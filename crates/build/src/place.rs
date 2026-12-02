@@ -616,6 +616,33 @@ pub fn set_bond_order(molecule: &Molecule, bond: usize, order: Option<BondOrder>
     result
 }
 
+/// `set_bond_order` for several bonds at once (indices into `molecule`'s
+/// bonds), as one change.
+pub fn set_bond_orders(molecule: &Molecule, bonds: &[usize], order: Option<BondOrder>, adjust_hydrogens: bool, view: View) -> Placement {
+    let mut result = Placement::unchanged(molecule);
+    for &original in bonds {
+        let Some(Some(bond)) = result.bond_map.get(original).copied() else { continue };
+        let step = set_bond_order(&result.molecule, bond, order, adjust_hydrogens, view);
+        result = then(result, step);
+    }
+    result
+}
+
+/// `molecule` with a bond between `a` and `b` (of unknown order), nothing
+/// moved.
+pub fn add_bond(molecule: &Molecule, a: usize, b: usize) -> Result<Placement, String> {
+    let n = molecule.atomic_numbers.len();
+    if a >= n || b >= n || a == b {
+        return Err("Select two different atoms to bond.".into());
+    }
+    if molecule.bonds.iter().any(|x| (x.atom_a == a && x.atom_b == b) || (x.atom_a == b && x.atom_b == a)) {
+        return Err("These atoms are bonded already.".into());
+    }
+    let mut result = Placement::unchanged(molecule);
+    result.molecule.bonds.push(Bond::new(a, b));
+    Ok(result)
+}
+
 /// What `atom` bonds through in a join: itself, or the atom a selected
 /// hydrogen is bonded to (the hydrogen going).
 fn join_end(molecule: &Molecule, neighbors: &[Vec<usize>], known: &KnownOrders, pairs: &[(usize, usize)], atom: usize, order: f64, view: View) -> (usize, Option<usize>) {

@@ -36,6 +36,11 @@ Only while the [Build window](building.md) is open. Closing it gives every key a
 | See what a click would add | Point at an atom or empty space: blue outlines in the view, the action in the status bar |
 | Add it | Click a hydrogen (replaces it), another atom (bonds to it or changes it) or empty space (adds it apart) |
 | Give clicks back their usual meaning | <kbd>Esc</kbd>, or **Select** (a second <kbd>Esc</kbd> clears the selection) |
+| Add with a single, double or triple bond | <kbd>1</kbd>, <kbd>2</kbd>, <kbd>3</kbd> while something is picked, or **Bond:** in the Add section |
+| Set a selected bond's order | <kbd>1</kbd> single, <kbd>2</kbd> double, <kbd>3</kbd> triple, <kbd>4</kbd> aromatic (click the bond first) |
+| Bond two selected atoms | <kbd>B</kbd>, or **Bond (B)** |
+| Join two selected atoms (or the atoms of two selected hydrogens) | <kbd>J</kbd>, or **Join (J)** |
+| Set a value by dragging | The slider under the value field (one undo step per drag) |
 
 With **Drag atoms (D)** on:
 

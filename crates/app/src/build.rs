@@ -53,6 +53,10 @@ pub(crate) struct BuildArea {
     pub(crate) clean: CleanSettings,
     /// The Add section: what clicks add, and what a click would do.
     pub(crate) add: crate::build_add::AddState,
+    /// A slider drag under way: its first change was one undo step, the
+    /// following ones change that step instead of adding new ones.
+    pub(crate) slider_live: bool,
+    live_edit: bool,
 }
 
 /// The Clean part of the Build window.
@@ -294,11 +298,15 @@ impl App {
             }
         };
         let index = self.edit_target(active);
+        let live = self.build.live_edit;
         let structure = &mut self.structures[index];
         let before = Snapshot::of(structure);
         apply(structure, edited);
         let build = structure.build.as_mut().expect("an edit target is a copy");
-        build.undo.push(before);
+        // A slider drag's later changes belong to its first step.
+        if !(live && !build.undo.is_empty()) {
+            build.undo.push(before);
+        }
         if build.undo.len() > UNDO_LIMIT {
             build.undo.remove(0);
         }
@@ -417,6 +425,40 @@ impl App {
         if ctx.input_mut(|i| i.consume_shortcut(&find)) {
             self.build.add.focus_find = true;
         }
+        // 1, 2, 3 (4): with something picked in Add, the order it is added
+        // with; with bonds selected, their order (4: aromatic).
+        let digit = ctx.input(|i| {
+            [(egui::Key::Num1, 1), (egui::Key::Num2, 2), (egui::Key::Num3, 3), (egui::Key::Num4, 4)]
+                .into_iter()
+                .find(|(k, _)| i.key_pressed(*k) && i.modifiers.is_none())
+                .map(|(_, d)| d)
+        });
+        if let Some(d) = digit {
+            let order = match d {
+                1 => apost3dview_core::BondOrder::Single,
+                2 => apost3dview_core::BondOrder::Double,
+                3 => apost3dview_core::BondOrder::Triple,
+                _ => apost3dview_core::BondOrder::Aromatic,
+            };
+            let has_bonds = self.active_structure.is_some_and(|i| !self.structures[i].selected_bonds.is_empty());
+            if self.build.add.tool != crate::build_add::Tool::Select {
+                if d <= 3 {
+                    self.build.add.order = order;
+                    self.build.add.plan = None;
+                }
+            } else if has_bonds {
+                self.set_selected_bond_orders(order);
+            } else if d <= 3 {
+                self.build.add.order = order;
+            }
+        }
+        let two_atoms = self.active_structure.is_some_and(|i| self.structures[i].selected_atoms.len() == 2);
+        if two_atoms && ctx.input(|i| i.key_pressed(egui::Key::B) && i.modifiers.is_none()) {
+            self.bond_selected_atoms();
+        }
+        if two_atoms && ctx.input(|i| i.key_pressed(egui::Key::J) && i.modifiers.is_none()) {
+            self.join_selected_atoms();
+        }
         if ctx.input(|i| i.key_pressed(egui::Key::D) && i.modifiers.is_none()) {
             self.build.drag_atoms = !self.build.drag_atoms;
         }
@@ -512,6 +554,14 @@ impl App {
 
     pub(crate) fn bonds_from_distances(&mut self) {
         self.edit(|s| Ok(Edited::Bonds(perceive_bonds(&s.molecule.atomic_numbers, &s.molecule.positions))));
+    }
+
+    /// Sets the selected atoms' value from the slider: the first change of a
+    /// drag is a new undo step, the others update it.
+    pub(crate) fn set_selected_value_from_slider(&mut self, value: f64, first: bool) {
+        self.build.live_edit = !first;
+        self.set_selected_value(value);
+        self.build.live_edit = false;
     }
 
     /// Sets the measurement of the selected atoms (2: distance in the
