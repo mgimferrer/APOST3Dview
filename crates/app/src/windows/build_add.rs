@@ -86,9 +86,6 @@ impl App {
                 });
                 let tab = self.build.add.tab;
                 let shown: Vec<&LibraryEntry> = entries.iter().filter(|e| e.tab == tab || (tab == Tab::Mine && e.key.starts_with("mine:"))).collect();
-                if tab == Tab::Ligands {
-                    ui.label(RichText::new("On one metal site each. Chelating and η ligands come later.").weak().small());
-                }
                 self.show_entry_chips(ui, &shown, &picked, tab == Tab::Mine);
                 if tab == Tab::Mine {
                     self.show_own_groups(ui, active, shown.is_empty());
@@ -99,6 +96,26 @@ impl App {
                     ui.label(RichText::new("Nothing found.").weak());
                 }
                 self.show_entry_chips(ui, &found, &picked, false);
+            }
+            // The shape of a metal's ligands, while something that can bond
+            // to a metal is picked.
+            let has_metal = active.is_some_and(|i| self.structures[i].molecule.atomic_numbers.iter().any(|&z| apost3dview_build::is_metal(z)));
+            let bonds_to_metals = has_metal && matches!(&picked, Tool::Entry(key) if entries.iter().any(|e| &e.key == key && e.fragment.coordination().is_some()));
+            if bonds_to_metals {
+                ui.horizontal(|ui| {
+                    ui.label("Metal shape:");
+                    let before = self.build.add.metal_shape;
+                    egui::ComboBox::from_id_salt("build_metal_shape").selected_text(before.name()).show_ui(ui, |ui| {
+                        for shape in apost3dview_build::MetalShape::ALL {
+                            ui.selectable_value(&mut self.build.add.metal_shape, shape, shape.name());
+                        }
+                    });
+                    if self.build.add.metal_shape != before {
+                        self.build.add.plan = None;
+                    }
+                })
+                .response
+                .on_hover_text("The shape of the metal's ligands once this one is on: its free sites are the shape's empty corners. Auto: the smallest shape that fits (square planar for four on Ni, Pd, Pt, Rh, Ir, Au)");
             }
             ui.horizontal(|ui| {
                 let mut adjust = !self.build.add.keep_hydrogens;
@@ -127,6 +144,7 @@ impl App {
                 }
             });
             let hint = match self.tool_label() {
+                Some(label) if bonds_to_metals => format!("{label} picked: point at a metal to see its free sites (Tab: the next way, or point at a site), click to bind. Esc: Select."),
                 Some(label) => format!("{label} picked: click an H to replace it, another atom to bond to it, or empty space to add it apart. Esc: Select."),
                 None => "Pick an element or a group, then click in the view.".to_string(),
             };

@@ -12,7 +12,7 @@
 use std::path::PathBuf;
 
 use apost3dview_build::{
-    add_hydrogens, change_element_adjusting, element_fragment, element_fragment_with, group_from_selection, takes_order, group_from_xyz, group_to_xyz, library, place, Fragment, FragmentKind, LibraryEntry,
+    add_hydrogens, change_element_adjusting, is_metal, ligand_options, LigandOptions, MetalShape, element_fragment, element_fragment_with, group_from_selection, takes_order, group_from_xyz, group_to_xyz, library, place, Fragment, FragmentKind, LibraryEntry,
     Placement, Site, Tab, View,
 };
 use apost3dview_core::{element_data, BondOrder, Molecule};
@@ -57,6 +57,12 @@ pub(crate) struct AddState {
     pub(crate) table_open: bool,
     /// What a click does now, for the pointer's place.
     pub(crate) plan: Option<Plan>,
+    /// The shape a metal's ligands take (Auto: the smallest that fits).
+    pub(crate) metal_shape: MetalShape,
+    /// Which way a ligand goes on a metal's free sites (Tab: the next).
+    pub(crate) arrangement: usize,
+    /// The free-site marker under the pointer: the first donor goes there.
+    pub(crate) marker: Option<usize>,
     /// Where own groups are kept, when not the settings folder (tests).
     pub(crate) folder: Option<PathBuf>,
 }
@@ -75,6 +81,9 @@ impl Default for AddState {
             focus_find: false,
             table_open: false,
             plan: None,
+            metal_shape: MetalShape::Auto,
+            arrangement: 0,
+            marker: None,
             folder: None,
         }
     }
@@ -93,20 +102,39 @@ pub(crate) enum Target {
 #[derive(Clone)]
 pub(crate) enum Action {
     Place { fragment: Fragment, site: Site, label: String },
+    /// On a metal's free sites: way `choice` of the ligand options.
+    Bind { fragment: Fragment, metal: usize, shape: MetalShape, choice: usize, label: String },
     Change { atom: usize, element: u32, adjust: bool },
 }
+
+/// What a plan depends on: structure, geometry, the atom pointed at, the
+/// tool, Adjust hydrogens, the bond order, and for ligands on metals the
+/// shape, the way and the marker pointed at.
+type PlanKey = (usize, u64, Option<usize>, Tool, bool, BondOrder, (MetalShape, usize, Option<usize>));
 
 /// What a click would do: the action (done again on the click, so the
 /// edit is computed from the structure as it is then), its result for the
 /// preview, and the status line.
 #[derive(Clone)]
 pub(crate) struct Plan {
-    key: (usize, u64, Option<usize>, Tool, bool, BondOrder),
+    key: PlanKey,
     action: Option<(Action, View)>,
     pub(crate) text: String,
     pub(crate) placement: Option<Placement>,
     /// The atom the pointer is over (ringed in the preview).
     pub(crate) atom: Option<usize>,
+    /// For a ligand on a metal: the metal's free sites (markers), which
+    /// of them the shown way takes, and how many ways there are.
+    pub(crate) sites: Option<SitesShown>,
+}
+
+/// A metal's free sites as the preview shows them.
+#[derive(Clone)]
+pub(crate) struct SitesShown {
+    pub(crate) metal: usize,
+    pub(crate) points: Vec<Vec3>,
+    pub(crate) taken: Vec<usize>,
+    pub(crate) ways: usize,
 }
 
 /// The bonds drawn as pairs (hidden bonds cut).
@@ -160,6 +188,11 @@ pub(crate) fn compute(s: &LoadedStructure, action: &Action, view: View) -> Resul
     let bonds = drawn_pairs(s);
     match action {
         Action::Place { fragment, site, .. } => place(&s.molecule, &bonds, fragment, *site, view),
+        Action::Bind { fragment, metal, shape, choice, .. } => {
+            let options = ligand_options(&s.molecule, &bonds, *metal, fragment, *shape, view)?;
+            let count = options.choices.len();
+            options.choices.into_iter().nth(choice % count.max(1)).map(|c| c.placement).ok_or_else(|| "No free site for it".to_string())
+        }
         Action::Change { atom, element, adjust } => Ok(change_element_adjusting(&s.molecule, &bonds, *atom, *element, *adjust, view)),
     }
 }
@@ -225,6 +258,10 @@ impl App {
                 match target {
                     Target::Space(p) => Ok(Action::Place { fragment, site: space(p), label }),
                     Target::Atom(_) if fragment.kind == FragmentKind::Molecule => Err(format!("{label} is a whole molecule: click in empty space to add it")),
+                    Target::Atom(a) if is_metal(z[a]) && fragment.coordination().is_some() => {
+                        Ok(Action::Bind { fragment, metal: a, shape: self.build.add.metal_shape, choice: self.build.add.arrangement, label })
+                    }
+                    Target::Atom(_) if fragment.coordination.is_some() => Err(format!("{label} binds to a metal through several atoms: point at a metal atom")),
                     Target::Atom(a) if z[a] == 1 && neighbours(a) == 1 => Ok(Action::Place { fragment, site: Site::Replace(a), label }),
                     Target::Atom(a) => Ok(Action::Place { fragment, site: Site::On(a), label }),
                 }
@@ -251,6 +288,7 @@ impl App {
                 let whole = formula(&added);
                 if fragment.kind == FragmentKind::Group && whole != *label { format!("Click to add {label} here (as {whole})") } else { format!("Click to add {label} here") }
             }
+            Action::Bind { label, metal, .. } => format!("Click to bind {label} to {}", atom_name(z, *metal)),
             Action::Change { atom, element, adjust } => {
                 let symbol = element_data(*element).symbol;
                 let mut text = format!("Click to change {} to {symbol}", atom_name(z, *atom));
@@ -281,7 +319,8 @@ impl App {
             Target::Space(_) => None,
         };
         let geometry = crate::symmetry::geometry_key(&self.structures[active].molecule);
-        let key = (active, geometry, atom, self.build.add.tool.clone(), self.build.add.keep_hydrogens, self.build.add.order);
+        let ligand = (self.build.add.metal_shape, self.build.add.arrangement, self.build.add.marker);
+        let key = (active, geometry, atom, self.build.add.tool.clone(), self.build.add.keep_hydrogens, self.build.add.order, ligand);
         // Empty space follows the pointer: placed anew whenever it moves.
         if let Some(plan) = &self.build.add.plan
             && plan.key == key
@@ -291,16 +330,74 @@ impl App {
         }
         let view = self.view_directions();
         let plan = match self.action_for(active, target) {
-            Err(text) => Plan { key, action: None, text, placement: None, atom },
+            Err(text) => Plan { key, action: None, text, placement: None, atom, sites: None },
+            Ok(Action::Bind { fragment, metal, shape, label, .. }) => {
+                let s = &self.structures[active];
+                match ligand_options(&s.molecule, &drawn_pairs(s), metal, &fragment, shape, view) {
+                    Err(text) => Plan { key, action: None, text, placement: None, atom, sites: None },
+                    Ok(options) => {
+                        let choice = self.chosen_way(&options);
+                        let text = describe_binding(&s.molecule.atomic_numbers, metal, &label, &options, choice);
+                        let c = &options.choices[choice];
+                        let sites = SitesShown { metal, points: options.sites.clone(), taken: c.sites.concat(), ways: options.choices.len() };
+                        let placement = Some(c.placement.clone());
+                        Plan { key, action: Some((Action::Bind { fragment, metal, shape, choice, label }, view)), text, placement, atom, sites: Some(sites) }
+                    }
+                }
+            }
             Ok(action) => match compute(&self.structures[active], &action, view) {
                 Ok(placement) => {
                     let text = self.describe(active, &action, &placement);
-                    Plan { key, action: Some((action, view)), text, placement: Some(placement), atom }
+                    Plan { key, action: Some((action, view)), text, placement: Some(placement), atom, sites: None }
                 }
-                Err(text) => Plan { key, action: None, text, placement: None, atom },
+                Err(text) => Plan { key, action: None, text, placement: None, atom, sites: None },
             },
         };
         self.build.add.plan = Some(plan);
+    }
+
+    /// Which way a ligand goes: the first whose first donor is on the
+    /// marker pointed at, else the one Tab has reached.
+    fn chosen_way(&self, options: &LigandOptions) -> usize {
+        let count = options.choices.len().max(1);
+        if let Some(k) = self.build.add.marker
+            && let Some(i) = options.choices.iter().position(|c| c.sites.first().is_some_and(|s| s.contains(&k)))
+        {
+            return i;
+        }
+        self.build.add.arrangement % count
+    }
+
+    /// The next (or previous) way a ligand can go on the metal pointed at
+    /// (Tab, Shift+Tab). False when there is no choice to make.
+    pub(crate) fn next_arrangement(&mut self, back: bool) -> bool {
+        let Some(ways) = self.build.add.plan.as_ref().and_then(|p| p.sites.as_ref()).map(|s| s.ways) else { return false };
+        if ways < 2 {
+            return false;
+        }
+        let now = self.build.add.plan.as_ref().and_then(|p| match &p.action {
+            Some((Action::Bind { choice, .. }, _)) => Some(*choice),
+            _ => None,
+        });
+        let now = now.unwrap_or(self.build.add.arrangement) % ways;
+        self.build.add.arrangement = if back { (now + ways - 1) % ways } else { (now + 1) % ways };
+        self.build.add.marker = None;
+        true
+    }
+
+    /// The free-site marker of the shown ligand plan within 14 points of
+    /// `at`: the metal and the marker's number (0-based).
+    pub(crate) fn marker_under(&self, rect: egui::Rect, at: egui::Pos2) -> Option<(usize, usize)> {
+        let sites = self.build.add.plan.as_ref()?.sites.as_ref()?;
+        let aspect = if rect.height() > 0.0 { rect.width() / rect.height() } else { 1.0 };
+        sites
+            .points
+            .iter()
+            .enumerate()
+            .filter_map(|(k, p)| crate::util::project_to_screen(&self.camera, aspect, rect, *p).map(|q| (k, q.distance(at))))
+            .filter(|(_, d)| *d < 14.0)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(k, _)| (sites.metal, k))
     }
 
     /// Does what the plan says (one edit), leaving the new atoms selected.
@@ -371,6 +468,8 @@ impl App {
     pub(crate) fn pick_tool(&mut self, tool: Tool) {
         self.build.add.tool = tool;
         self.build.add.plan = None;
+        self.build.add.arrangement = 0;
+        self.build.add.marker = None;
     }
 
     /// Hydrogens for the selected atoms (all atoms when none is selected),
@@ -563,6 +662,17 @@ impl App {
             let color = if plan.action.is_some() { blue } else { egui::Color32::from_rgb(230, 160, 40) };
             painter.circle_stroke(c, r + 3.0, egui::Stroke::new(2.5, color));
         }
+        if let Some(sites) = &plan.sites {
+            // The metal's free sites, numbered; those the shown way takes
+            // filled.
+            for (k, p) in sites.points.iter().enumerate() {
+                let Some(c) = screen(*p) else { continue };
+                let taken = sites.taken.contains(&k);
+                let fill = if taken { blue } else { egui::Color32::from_rgba_unmultiplied(20, 30, 40, 200) };
+                painter.circle(c, 9.0, fill, egui::Stroke::new(1.5, blue));
+                painter.text(c, egui::Align2::CENTER_CENTER, format!("{}", k + 1), egui::FontId::proportional(11.0), egui::Color32::WHITE);
+            }
+        }
         let Some(placement) = &plan.placement else { return };
         let m = &placement.molecule;
         let new: std::collections::HashSet<usize> = placement.added.iter().copied().collect();
@@ -579,6 +689,32 @@ impl App {
             }
         }
     }
+}
+
+/// "Click to bind bpy to Fe1 on sites 2 and 3 (cis), way 1 of 3. Tab: the
+/// next way" (sites numbered from 1, as the markers are).
+fn describe_binding(z: &[u32], metal: usize, label: &str, options: &LigandOptions, choice: usize) -> String {
+    let c = &options.choices[choice];
+    let mut taken: Vec<usize> = c.sites.concat();
+    taken.sort_unstable();
+    let numbers: Vec<String> = taken.iter().map(|k| (k + 1).to_string()).collect();
+    let on = match numbers.as_slice() {
+        [one] => format!("site {one}"),
+        [rest @ .., last] => format!("sites {} and {last}", rest.join(", ")),
+        [] => String::new(),
+    };
+    let mut text = format!("Click to bind {label} to {} on {on}", atom_name(z, metal));
+    if !c.name.is_empty() {
+        text += &format!(" ({})", c.name);
+    }
+    let ways = options.choices.len();
+    if ways > 1 {
+        text += &format!(", way {} of {ways}. Tab: the next way", choice + 1);
+    }
+    if let Some(note) = &options.note {
+        text += &format!(". {note}");
+    }
+    text
 }
 
 /// The folder of the user's own groups (beside the style presets).
@@ -691,6 +827,26 @@ impl App {
             _ => apost3dview_render::MoleculeStyle::BallAndStick,
         };
         self.molecule_style_changed();
+    }
+
+    /// The shape ligands take on metals, by name ("auto", "octahedral",
+    /// "square-planar", ...).
+    pub fn build_set_metal_shape(&mut self, name: &str) {
+        self.build.add.metal_shape = MetalShape::ALL.into_iter().find(|s| s.name().to_lowercase().replace(' ', "-") == name).unwrap_or(MetalShape::Auto);
+        self.build.add.plan = None;
+    }
+
+    /// The free-site markers shown, as window points.
+    pub fn build_site_markers(&self) -> Vec<egui::Pos2> {
+        let rect = self.last_viewport_rect;
+        let aspect = if rect.height() > 0.0 { rect.width() / rect.height() } else { 1.0 };
+        self.build
+            .add
+            .plan
+            .as_ref()
+            .and_then(|p| p.sites.as_ref())
+            .map(|s| s.points.iter().filter_map(|p| crate::util::project_to_screen(&self.camera, aspect, rect, *p)).collect())
+            .unwrap_or_default()
     }
 
     /// The library's keys, in order.

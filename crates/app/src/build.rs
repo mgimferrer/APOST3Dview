@@ -421,6 +421,24 @@ impl App {
         } else if ctx.input_mut(|i| i.consume_shortcut(&undo)) {
             self.undo_edit();
         }
+        // Tab, Shift+Tab: the next (previous) way a ligand goes on the
+        // metal pointed at.
+        let tab = ctx.input(|i| {
+            i.events.iter().find_map(|e| match e {
+                egui::Event::Key { key: egui::Key::Tab, pressed: true, modifiers, .. } if modifiers.is_none() || modifiers.shift_only() => Some(modifiers.shift),
+                _ => None,
+            })
+        });
+        // Not egui's Tab: with nothing focused it would focus the first
+        // widget (and keys would go there from then on).
+        if let Some(back) = tab
+            && self.next_arrangement(back)
+        {
+            ctx.memory_mut(|m| {
+                m.move_focus(egui::FocusDirection::None);
+                m.stop_text_input();
+            });
+        }
         let find = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::F);
         if ctx.input_mut(|i| i.consume_shortcut(&find)) {
             self.build.add.focus_find = true;

@@ -35,6 +35,10 @@ Only while the [Build window](building.md) is open. Closing it gives every key a
 | Find a group by name | <kbd>Cmd</kbd>+<kbd>F</kbd> (<kbd>Ctrl</kbd>+<kbd>F</kbd>), then type |
 | See what a click would add | Point at an atom or empty space: blue outlines in the view, the action in the status bar |
 | Add it | Click a hydrogen (replaces it), another atom (bonds to it or changes it) or empty space (adds it apart) |
+| See a metal's free sites for a ligand | Pick the ligand, point at the metal: numbered markers, the ligand in outlines |
+| Another way the ligand can go on (cis, trans, fac, mer) | <kbd>Tab</kbd> (<kbd>Shift</kbd>+<kbd>Tab</kbd>: the one before) |
+| Put the ligand's first donor on a site | Point at that site's marker, then click |
+| Force the metal's shape | **Metal shape:** in the Add section |
 | Give clicks back their usual meaning | <kbd>Esc</kbd>, or **Select** (a second <kbd>Esc</kbd> clears the selection) |
 | Add with a single, double or triple bond | <kbd>1</kbd>, <kbd>2</kbd>, <kbd>3</kbd> while something is picked, or **Bond:** in the Add section |
 | Set a selected bond's order | <kbd>1</kbd> single, <kbd>2</kbd> double, <kbd>3</kbd> triple, <kbd>4</kbd> aromatic (click the bond first) |

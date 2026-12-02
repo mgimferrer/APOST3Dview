@@ -28,7 +28,7 @@ The **Add** section at the top of the Build window works like GaussView or Chemc
 
 ![tBu picked, the pointer on a hydrogen of ethane: the tBu is drawn in blue outlines where it would go, and the status bar says "Click to replace H5 by tBu"](images/build-add.png)
 
-1. Pick an element (H, C, N, ... or any element in **Table…**) or a group from the tabs: **Groups** (CH3, tBu, Ph, Mes, Dipp, OMe, NMe2, NO2, CF3, COOMe, OTf, SiMe3, PPh2, ...), **Rings** (cyclohexyl, naphthyl, pyridyl, adamantyl, ...), **Ligands** (CO, NO, NH3, py, MeCN, PMe3, PPh3, PCy3, PtBu3, P(OMe)3, isocyanides, and the carbenes IMe, ItBu, IMes, IPr, SIMes, SIPr and cAAC), **Molecules** (water, benzene, solvents, ...) and **Mine** (your own groups). Or type part of a name in the find field (<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>F</kbd>): "carbene", "phosphine", "Dipp". Hover over a button for its full name and where its coordinates come from.
+1. Pick an element (H, C, N, ... or any element in **Table…**) or a group from the tabs: **Groups** (CH3, tBu, Ph, Mes, Dipp, OMe, NMe2, NO2, CF3, COOMe, OTf, SiMe3, PPh2, ...), **Rings** (cyclohexyl, naphthyl, pyridyl, adamantyl, ...), **Ligands** (CO, NO, NH3, py, MeCN, PMe3, PPh3, PCy3, PtBu3, P(OMe)3, isocyanides, the carbenes IMe, ItBu, IMes, IPr, SIMes, SIPr and cAAC, chelates, pincers, tripodal and macrocyclic ligands and η ligands: see [Ligands on metals](#ligands-on-metals)), **Molecules** (water, benzene, solvents, ...) and **Mine** (your own groups). Or type part of a name in the find field (<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>F</kbd>): "carbene", "phosphine", "Dipp". Hover over a button for its full name and where its coordinates come from.
 2. Move the pointer over the molecule. Before you click, the view shows in blue outlines where the new atoms would go, the atom under the pointer is ringed, and the status bar says exactly what a click will do, for example "Click to replace H5 by tBu".
 3. Click. It is one edit (made in the copy, undone with <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>Z</kbd>), and the new atoms are left selected, so **Turn about**, dragging or <kbd>C</kbd> act on them right away.
 
@@ -42,9 +42,36 @@ What a click does depends on where:
 
 The new bond has the typical length for its two atoms (the same table **Clean (C)** uses), and the group is turned about it to where it has the most room, which also makes it staggered. Nothing else moves: <kbd>C</kbd> tidies everything when you want it.
 
-A ligand takes one site of a metal. Ligands that bind through several atoms (chelates, pincers, η5 rings) are not offered yet.
+On a metal, what is picked goes on one of the metal's free sites: see the next section.
 
 **Bond:** **single (1)**, **double (2)** or **triple (3)** says what bond an element is added with, and stays chosen like the element: with C, a click on a hydrogen gives CH3, =CH2 or ≡CH; with N, NH2, =NH or ≡N; with O, OH or =O. The atom it goes on gives up the hydrogens it no longer has room for, and its remaining hydrogens take its new shape (a CH3 becoming =CH- turns flat); its heavy neighbours never move. The status bar says so before the click ("Click to replace H4 by =CH2 (its atom gives up 1 more H)"), and says why when the element makes no such bond (O makes no triple bond). On a metal nothing is given up: an oxo (=O), imido or alkylidene ligand bonds as it is. A lone hydrogen added to a full atom doesn't replace anything: it protonates (H3O+, NH4+).
+
+### Ligands on metals
+
+![bpy picked, the pointer on the Fe of an Fe(CO)4 missing two cis corners: the two free sites are numbered markers, the bpy is drawn in blue outlines on them, and the status bar says "Click to bind bpy to Fe1 on sites 1 and 2 (cis)"](images/build-ligands.png)
+
+Pick a ligand (or a group, or a CO) and point at a metal. Small numbered markers appear on the metal's free sites, the ones the ligand would take are filled, the ligand is drawn in blue outlines where it would go, and the status bar says it: "Click to bind bpy to Fe1 on sites 1 and 2 (cis)". When it can go on in more than one way (cis or trans, fac or mer, which side), the status bar says "way 1 of 3": <kbd>Tab</kbd> shows the next way and <kbd>Shift</kbd>+<kbd>Tab</kbd> the one before. Pointing at a marker puts the ligand's first donor on that site (a pincer's middle donor, a monodentate ligand itself). Click to bind it: one edit, the ligand left selected.
+
+The free sites are the empty corners of the shape the metal will have once the ligand is on, turned to fit the ligands already there. **Metal shape:** (shown while a ligand is picked and the structure has a metal) says which shape:
+
+| Shape | Corners | Auto picks it for |
+|---|---|---|
+| Linear | 2 | 1 or 2 donors in all |
+| Trigonal planar | 3 | 3 donors |
+| Tetrahedral | 4 | 4 donors |
+| Square planar | 4 | 4 donors on Ni, Pd, Pt, Rh, Ir and Au, or when the ligands there are already square |
+| Trigonal bipyramidal, Square pyramidal | 5 | 5 donors (whichever the ligands there fit) |
+| Octahedral | 6 | 6 donors |
+
+**Auto** takes the smallest shape that fits the ligands already there (within 20°) and the new ligand's bite (within 13°): bpy on a bare metal goes square planar, not linear. Ligands added one at a time end up trans first, then square planar, then octahedral; for a tetrahedral metal (Ni(CO)4, ZnCl4) choose **Tetrahedral**. When nothing fits well, the best way is still offered and the status bar says so: **Clean (C)** with **Ideal** metals tidies it.
+
+An η ligand bonds through all its ring (or π) atoms, drawn with a bond from the metal to each. A ring of five or more (Cp, Cp*, an arene) takes a face of the octahedron, three corners, and an allyl or a diene an edge, two, while everything fits in six corners: two Cp give ferrocene (staggered), an arene and three CO a piano stool, Cp and COD a CpRh(COD). Beyond six (Cp2ZrCl2) every donor takes one corner. An alkene takes one corner, and COD bonds through its two C=C as two donors.
+
+Chelates, pincers, tripodal and macrocyclic ligands are moved as one rigid piece, their donors' directions fitted onto the sites (the same fit as aligning two structures), then moved in or out to their typical metal-donor lengths. A one-donor ligand is turned about its bond to where it has most room.
+
+Metal-donor lengths are the covalent radii's, shortened where the radii are known to be long: carbonyls, cyanides and isocyanides by 0.25 Å (Fe-CO 1.83 Å), carbenes by 0.12, other carbon donors by 0.10, phosphorus by 0.15, sulfur and halides by 0.05, the ring atoms of η ligands by 0.05 (Fe-C 2.03 Å in ferrocene, the rings 1.63 Å from Fe). Low-spin radii are used for Mn, Fe and Co. These are starting values: set a distance, or Clean with **Ideal** metals, when it matters.
+
+The Ligands tab holds, besides the one-site ligands: bpy, phen, en, tmeda, acac, oxalate, dmgH, 8-quinolinolate, a dithiolate, dmpe and dppe; the pincers terpy, PNP (iPr and tBu), PCP (tBu), POCOP (tBu), NCN, a bis(imino)pyridine (Dipp), a CNC bis(NHC)pyridine (Dipp) and a CNC bis(cAAC)pyridine; Tp, tacn and triphos; porphine, phthalocyanine, salen, cyclam and cyclen; and Cp, Cp*, indenyl, benzene, C6Me6, p-cymene, ethylene, acetylene, allyl, butadiene, COD, C7H7 and COT. Ligands that bond through a deprotonated C or O (PCP, NCN, acac) come without that hydrogen.
 
 **Add hydrogens** gives the selected atoms (all atoms when none is selected) the hydrogens their usual valence asks for, and **Remove hydrogens** removes theirs. **Mirror** makes the mirror image, reflected left to right as seen: the other enantiomer. **New molecule** starts a new structure, without a file, from what is picked (methane with **Select**), so you can build from nothing; it is written into sessions like an unsaved copy.
 
@@ -54,7 +81,7 @@ Select the atoms of a group in any structure, for example a ligand from a calcul
 
 ### Where the groups come from
 
-The common groups, rings and ligands are from Avogadro's fragment collection (BSD licence, which comes with the program as Avogadro-fragments-LICENSE.txt), the molecules and some ligands are PubChem 3D conformers, and the cAAC and Dipp are from a DFT structure (Chem. Sci. 2022, 13, 6583). The NHCs and a few groups are put together from those by the builder itself and tidied with Clean. A test checks every one: in one piece, no atoms too close, Clean changes its bond lengths by less than 0.2 Å, and placed it makes only the bond it should.
+The common groups, rings and ligands, the chelates, macrocycles and η ligands are from Avogadro's fragment collection (BSD licence, which comes with the program as Avogadro-fragments-LICENSE.txt), the molecules and some ligands are PubChem 3D conformers, and the cAAC and Dipp are from a DFT structure (Chem. Sci. 2022, 13, 6583). The NHCs, the pincers, dppe, Cp*, C6Me6, p-cymene and a few groups are put together from those by the builder itself and tidied with Clean (the pincers around a square planar Pd, which is then taken away). A test checks every one: in one piece, no atoms too close, Clean changes its bond lengths by less than 0.2 Å, and placed on a bare Fe it makes only the bonds it should, its donors 1.6 to 2.9 Å from the Fe.
 
 ## Bond orders, making bonds and joining pieces
 

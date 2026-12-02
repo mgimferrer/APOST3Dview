@@ -427,7 +427,9 @@ fn adding_atoms_and_groups() {
     for label in ["PPh3", "IPr", "SIPr", "IMes", "cAAC", "CO"] {
         sees(&guide, label);
     }
-    sees_text(&guide, "Chelating and η ligands come later");
+    for label in ["bpy", "acac", "terpy", "PCP-tBu", "NCN", "CNC-cAAC", "Tp", "porph", "Cp", "Cp*", "COD"] {
+        sees(&guide, label);
+    }
     click(&mut guide, "Molecules");
     sees(&guide, "H2O");
     click(&mut guide, "Mine");
@@ -868,3 +870,47 @@ fn panels_that_overlay_surfaces() {
         save(&dir, "panels-overlays", &image::RgbaImage::from_raw(w, h, pixels).unwrap());
     }
 }
+
+/// building.md, "Ligands on metals": a ligand picked and the pointer on a
+/// metal show its free sites and where the ligand would go; Tab goes
+/// through the ways; Metal shape forces a shape.
+#[test]
+fn ligands_on_metals() {
+    let mut guide = open(Vec::new());
+    // Fe(CO)4 missing two cis corners of its octahedron.
+    let mut z = vec![26];
+    let mut p = vec![glam::Vec3::ZERO];
+    for d in [glam::Vec3::NEG_X, glam::Vec3::Y, glam::Vec3::NEG_Y, glam::Vec3::NEG_Z] {
+        z.extend([6, 8]);
+        p.extend([d * 1.83, d * 2.96]);
+    }
+    guide.state_mut().add_built_molecule("iron tetracarbonyl", apost3dview_core::Molecule::from_atoms(z, p));
+    click(&mut guide, "Build");
+    frame(&mut guide, 0.5, 0.3, 2.6);
+    guide.state_mut().pan_view(1.4, 0.0);
+    settle(&mut guide);
+    click(&mut guide, "Ligands");
+    click(&mut guide, "bpy");
+    sees(&guide, "Metal shape:");
+    sees_text(&guide, "point at a metal to see its free sites");
+    let fe = guide.state().atom_window_positions()[0];
+    let at = egui::pos2(fe[0], fe[1]);
+    guide.event(egui::Event::PointerMoved(at));
+    guide.run_steps(3);
+    let hint = guide.state().build_add_hint().unwrap();
+    assert!(hint.starts_with("Click to bind bpy to Fe1 on sites 1 and 2 (cis)"), "{hint}");
+    sees_text(&guide, &hint);
+    assert_eq!(guide.state().build_site_markers().len(), 2);
+    if let Some(dir) = images_dir() {
+        guide.run_steps(2);
+        let image = guide.render().expect("render");
+        let height = image.height() * 1400 / image.width();
+        save(&dir, "build-ligands", &image::imageops::resize(&image, 1400, height, image::imageops::FilterType::Lanczos3));
+    }
+    guide.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    guide.run_steps(1);
+    guide.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    guide.run_steps(3);
+    assert_eq!(guide.state().atomic_numbers().len(), 9 + 20);
+}
+

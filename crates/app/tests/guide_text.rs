@@ -65,7 +65,8 @@ fn bold_spans(text: &str) -> Vec<String> {
 
 /// Every string literal in the app's source, escapes resolved.
 fn app_strings() -> Vec<String> {
-    strings_in(&["crates/app/src"])
+    // The build crate names what the Build window shows (metal shapes).
+    strings_in(&["crates/app/src", "crates/build/src"])
 }
 
 /// Every string literal in the source under these folders.
@@ -207,7 +208,7 @@ fn no_en_or_em_dashes() {
 /// every string literal of the app, core and render crates.
 #[test]
 fn no_en_or_em_dashes_in_the_program() {
-    let found: Vec<String> = strings_in(&["crates/app/src", "crates/core/src", "crates/render/src"]).into_iter().filter(|s| s.contains(['\u{2013}', '\u{2014}'])).collect();
+    let found: Vec<String> = strings_in(&["crates/app/src", "crates/core/src", "crates/render/src", "crates/build/src"]).into_iter().filter(|s| s.contains(['\u{2013}', '\u{2014}'])).collect();
     assert!(found.is_empty(), "en or em dashes in the program's text (use a hyphen): {found:?}");
 }
 

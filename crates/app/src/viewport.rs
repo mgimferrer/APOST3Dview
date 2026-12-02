@@ -222,9 +222,14 @@ impl App {
         let adding = self.building() && self.build.add.tool != crate::build_add::Tool::Select && !atom_dragging;
         if adding {
             let hover = ui.input(|i| i.pointer.hover_pos()).filter(|p| rect.contains(*p) && !camera_dragging);
-            let target = hover.map(|p| match self.atom_under(rect, p) {
-                Some(atom) => crate::build_add::Target::Atom(atom),
-                None => crate::build_add::Target::Space(self.point_in_space(rect, p)),
+            // Over a free-site marker of the metal shown: still that metal,
+            // its first donor on the marker's site.
+            let marker = hover.and_then(|p| self.marker_under(rect, p));
+            self.build.add.marker = marker.map(|(_, k)| k);
+            let target = hover.map(|p| match (marker, self.atom_under(rect, p)) {
+                (Some((metal, _)), _) => crate::build_add::Target::Atom(metal),
+                (None, Some(atom)) => crate::build_add::Target::Atom(atom),
+                (None, None) => crate::build_add::Target::Space(self.point_in_space(rect, p)),
             });
             self.update_add_plan(active, target);
             if hover.is_some() {
