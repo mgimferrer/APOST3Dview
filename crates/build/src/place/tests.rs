@@ -142,6 +142,7 @@ fn a_free_direction_completes_the_shape() {
         positions: vec![Vec3::ZERO, Vec3::new(0.0, 0.0, 1.15)],
         attach: Some(Attachment { atom: 0, toward: Vec3::new(0.0, 0.0, -1.0), order: 1.0 }),
         bonds: Vec::new(),
+        coordination: None,
     };
     let placed = place(&fe, &pairs(&fe), &co, Site::On(0), View::default()).unwrap().molecule;
     let c = placed.atomic_numbers.len() - 2;
@@ -194,7 +195,7 @@ fn a_selection_bonded_by_one_bond_is_a_group() {
     // Two bonds leaving: refused.
     assert!(group_from_selection(&ethane, &pairs(&ethane), &[0, 1]).is_err());
     // A molecule can't go on an atom.
-    let whole = Fragment { kind: FragmentKind::Molecule, atomic_numbers: vec![6], positions: vec![Vec3::ZERO], attach: None, bonds: Vec::new() };
+    let whole = Fragment { kind: FragmentKind::Molecule, atomic_numbers: vec![6], positions: vec![Vec3::ZERO], attach: None, bonds: Vec::new(), coordination: None };
     assert!(place(&m, &pairs(&m), &whole, Site::On(0), View::default()).is_err());
     // In empty space a group gets a hydrogen on its open bond: CH3 -> CH4.
     let free = place(&m, &pairs(&m), &element_fragment(6), Site::Free(Vec3::new(5.0, 0.0, 0.0)), View::default()).unwrap().molecule;

@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use apost3dview_core::BondOrder;
 
+use crate::metal::Coordination;
 use crate::place::{Attachment, Fragment, FragmentKind};
 
 /// Where an entry is listed.
@@ -90,6 +91,12 @@ struct FileEntry {
     toward: Option<[f32; 3]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     order: Option<f64>,
+    /// A ligand bonding through several atoms: where the metal sits, and
+    /// its donors (each a list of 1-based atoms: one for σ, several for η).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    metal: Option<[f32; 3]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    donors: Option<Vec<Vec<usize>>>,
     atoms: String,
     /// Bonds with their orders, one per line: two 1-based atoms and the
     /// order (1, 2, 3, aromatic, or ? when unknown). Absent: found by
@@ -151,14 +158,23 @@ fn entry_from_file(e: FileEntry) -> Result<LibraryEntry, String> {
     let (atomic_numbers, positions) = read_atoms(&e.atoms).map_err(|why| format!("{}: {why}", e.key))?;
     let bonds = read_bonds(&e.bonds, atomic_numbers.len()).map_err(|why| format!("{}: {why}", e.key))?;
     let kind = e.tab.kind();
+    let n = atomic_numbers.len();
+    let coordination = match (e.metal, e.donors) {
+        (Some(metal), Some(donors)) => {
+            if donors.is_empty() || donors.iter().any(|d| d.is_empty() || d.iter().any(|a| !(1..=n).contains(a))) {
+                return Err(format!("{}: donors out of range", e.key));
+            }
+            Some(Coordination { metal: Vec3::from_array(metal), donors: donors.iter().map(|d| d.iter().map(|a| a - 1).collect()).collect() })
+        }
+        _ => None,
+    };
     let attach = match (kind, e.attach, e.toward) {
         (FragmentKind::Molecule, _, _) => None,
-        (_, Some(atom), Some(toward)) if (1..=atomic_numbers.len()).contains(&atom) => {
-            Some(Attachment { atom: atom - 1, toward: Vec3::from_array(toward).normalize(), order: e.order.unwrap_or(1.0) })
-        }
+        (_, Some(atom), Some(toward)) if (1..=n).contains(&atom) => Some(Attachment { atom: atom - 1, toward: Vec3::from_array(toward).normalize(), order: e.order.unwrap_or(1.0) }),
+        _ if coordination.is_some() => None,
         _ => return Err(format!("{}: a group or ligand needs its attaching atom and direction", e.key)),
     };
-    Ok(LibraryEntry { key: e.key, label: e.label, name: e.name, tab: e.tab, find: e.find, source: e.source, fragment: Fragment { kind, atomic_numbers, positions, attach, bonds } })
+    Ok(LibraryEntry { key: e.key, label: e.label, name: e.name, tab: e.tab, find: e.find, source: e.source, fragment: Fragment { kind, atomic_numbers, positions, attach, bonds, coordination } })
 }
 
 /// Reads a library file.
@@ -185,6 +201,11 @@ pub fn write_library(header: &str, entries: &[LibraryEntry]) -> String {
                     [r(a.toward.x), r(a.toward.y), r(a.toward.z)]
                 }),
                 order: e.fragment.attach.map(|a| a.order),
+                metal: e.fragment.coordination.as_ref().map(|c| {
+                    let r = |x: f32| (x * 1e4).round() / 1e4;
+                    [r(c.metal.x), r(c.metal.y), r(c.metal.z)]
+                }),
+                donors: e.fragment.coordination.as_ref().map(|c| c.donors.iter().map(|d| d.iter().map(|a| a + 1).collect()).collect()),
                 atoms: write_atoms(&e.fragment.atomic_numbers, &e.fragment.positions),
                 bonds: write_bonds(&e.fragment.bonds),
             })
@@ -256,7 +277,7 @@ pub fn group_from_xyz(name: &str, text: &str) -> Result<LibraryEntry, String> {
         tab: Tab::Mine,
         find: String::new(),
         source: "your own group".into(),
-        fragment: Fragment { kind, atomic_numbers, positions, attach, bonds: Vec::new() },
+        fragment: Fragment { kind, atomic_numbers, positions, attach, bonds: Vec::new(), coordination: None },
     })
 }
 

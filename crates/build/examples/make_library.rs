@@ -9,7 +9,8 @@
 //! - the cAAC and its Dipp groups from the DFT structure of Be(cAAC)2
 //!   (M. Gimferrer et al., Chem. Sci. 2022, 13, 6583);
 //! - groups composed here from those with `place`, then tidied with
-//!   `clean` (NHCs, NMe2, SiMe3, PPh2, ...).
+//!   `clean` (NHCs, NMe2, SiMe3, PPh2, ...), and the pincers, dppe, Cp*,
+//!   C6Me6 and p-cymene (see `library/README.md`).
 //!
 //! ```text
 //! cargo run -p apost3dview-build --example make_library -- \
@@ -19,7 +20,7 @@
 use std::path::{Path, PathBuf};
 
 use apost3dview_build::{
-    clean, element_fragment, free_direction, place, write_library, Attachment, CleanOptions, Fragment, FragmentKind, Graph, LibraryEntry, Site, Tab, View,
+    add_hydrogens, clean, Coordination, element_fragment, free_direction, place, write_library, Attachment, CleanOptions, Fragment, FragmentKind, Graph, LibraryEntry, Site, Tab, View,
 };
 use apost3dview_core::{atomic_number_from_symbol, perceive_bonds, Bond, BondOrder, Molecule};
 use glam::Vec3;
@@ -61,6 +62,7 @@ fn avogadro(dir: &Path, name: &str, kind: FragmentKind) -> Fragment {
         positions: kept.iter().map(|&k| at(k) - at(attach)).collect(),
         attach: Some(Attachment { atom: index_of(attach).unwrap(), toward, order }),
         bonds,
+        coordination: None,
     }
 }
 
@@ -101,14 +103,14 @@ fn centred(p: &[Vec3]) -> Vec<Vec3> {
 }
 
 fn whole(z: Vec<u32>, p: Vec<Vec3>, bonds: Bonds) -> Fragment {
-    Fragment { kind: FragmentKind::Molecule, positions: centred(&p), atomic_numbers: z, attach: None, bonds }
+    Fragment { kind: FragmentKind::Molecule, positions: centred(&p), atomic_numbers: z, attach: None, bonds, coordination: None }
 }
 
 /// A ligand bonding through `donor`, toward its lone pair.
 fn ligand(z: Vec<u32>, p: Vec<Vec3>, bonds: Bonds, donor: usize) -> Fragment {
     let toward = free_direction(&z, &p, &pairs(&z, &p), donor, 1.0, View::default());
     let p: Vec<Vec3> = p.iter().map(|v| *v - p[donor]).collect();
-    Fragment { kind: FragmentKind::Ligand, atomic_numbers: z, positions: p, attach: Some(Attachment { atom: donor, toward, order: 1.0 }), bonds }
+    Fragment { kind: FragmentKind::Ligand, atomic_numbers: z, positions: p, attach: Some(Attachment { atom: donor, toward, order: 1.0 }), bonds, coordination: None }
 }
 
 /// The only atom of element `element` with `neighbours` neighbours.
@@ -129,6 +131,9 @@ fn substituted(base: &Fragment, on: &[usize], group: &Fragment) -> Fragment {
     let mut p = base.positions.clone();
     // While composing, the open bond holds an atom: a hydrogen for a group,
     // a metal for a ligand (so nothing turns into the metal's place).
+    // A ligand bonding through several atoms keeps its bonding atoms where
+    // they are (held while tidying), so its metal stays where it was.
+    let donor_atoms: Vec<usize> = base.coordination.as_ref().map(|c| c.donors.concat()).unwrap_or_default();
     let cap = base.attach.map(|a| {
         let element = if base.kind == FragmentKind::Ligand { 26 } else { 1 };
         let length = if element == 26 { 2.0 } else { apost3dview_build::bond_length(z[a.atom], 1, a.order) as f32 };
@@ -145,6 +150,7 @@ fn substituted(base: &Fragment, on: &[usize], group: &Fragment) -> Fragment {
         }
         Molecule { atomic_numbers: z, positions: p, bonds }
     };
+
     let mut track: Vec<usize> = (0..molecule.atomic_numbers.len()).collect();
     for &atom in on {
         let bonds: Vec<(usize, usize)> = molecule.bonds.iter().map(|b| (b.atom_a, b.atom_b)).collect();
@@ -159,7 +165,7 @@ fn substituted(base: &Fragment, on: &[usize], group: &Fragment) -> Fragment {
         molecule = placed.molecule;
     }
     let bonds: Vec<(usize, usize)> = molecule.bonds.iter().map(|b| (b.atom_a, b.atom_b)).collect();
-    let held: Vec<usize> = cap.map(|c| track[c]).into_iter().collect();
+    let held: Vec<usize> = cap.map(|c| track[c]).into_iter().chain(donor_atoms.iter().map(|&d| track[d])).collect();
     let orders = molecule.bonds.iter().filter_map(|b| Some((b.atom_a, b.atom_b, b.order?.value()))).collect();
     let tidy = clean(&molecule.atomic_numbers, &molecule.positions, &bonds, &CleanOptions { twist: true, held, orders, ..Default::default() }).positions;
     let attach = base.attach.map(|a| track[a.atom]);
@@ -172,6 +178,10 @@ fn substituted(base: &Fragment, on: &[usize], group: &Fragment) -> Fragment {
         _ => None,
     };
     let origin = attach.map_or(Vec3::ZERO, |a| tidy[a]);
+    let coordination = base.coordination.as_ref().map(|c| Coordination {
+        metal: c.metal - origin,
+        donors: c.donors.iter().map(|d| d.iter().map(|&a| keep.iter().position(|&k| k == track[a]).unwrap()).collect()).collect(),
+    });
     Fragment {
         kind: base.kind,
         atomic_numbers: keep.iter().map(|&k| molecule.atomic_numbers[k]).collect(),
@@ -182,6 +192,7 @@ fn substituted(base: &Fragment, on: &[usize], group: &Fragment) -> Fragment {
             .iter()
             .filter_map(|b| Some((keep.iter().position(|&k| k == b.atom_a)?, keep.iter().position(|&k| k == b.atom_b)?, b.order)))
             .collect(),
+        coordination,
     }
 }
 
@@ -212,6 +223,7 @@ fn caac_and_dipp(path: &Path) -> (Fragment, Fragment) {
             .iter()
             .filter_map(|&(a, b)| Some((atoms.iter().position(|&x| x == a)?, atoms.iter().position(|&x| x == b)?, order_of(a, b))))
             .collect(),
+        coordination: None,
     };
     let n = *neighbours(carbene).iter().find(|&&a| z[a] == 7).expect("the cAAC N");
     let ipso = *neighbours(n).iter().find(|&&a| a != carbene && z[a] == 6 && neighbours(a).len() == 3).expect("the Dipp ipso C");
@@ -255,6 +267,322 @@ fn nhc(ring: (Vec<u32>, Vec<Vec3>, Bonds), r: Option<&Fragment>) -> Fragment {
         Some(group) => substituted(&base, &[index(nitrogens[0]), index(nitrogens[1])], group),
         None => base,
     }
+}
+
+/// An Avogadro ligand bonding through several atoms. Chelates: one dummy
+/// atom (the metal) bonded to every donor. η ligands (`hapto`: how many
+/// atoms bond): two dummies, the metal and the ring's centre; the bonding
+/// atoms are the `hapto` heavy atoms nearest the metal, one donor per
+/// piece of them (cyclooctadiene: two C=C). Donors are listed central one
+/// first (the one along the donors' mean direction: a pincer's middle).
+fn avogadro_multi(dir: &Path, name: &str, hapto: Option<usize>) -> Fragment {
+    let text = std::fs::read_to_string(dir.join(format!("{name}.cjson"))).unwrap_or_else(|e| panic!("{name}: {e}"));
+    let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let numbers: Vec<u32> = json["atoms"]["elements"]["number"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as u32).collect();
+    let coords: Vec<f32> = json["atoms"]["coords"]["3d"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap() as f32).collect();
+    let index: Vec<usize> = json["bonds"]["connections"]["index"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as usize).collect();
+    let orders: Vec<f64> = json["bonds"]["order"].as_array().map(|a| a.iter().map(|v| v.as_f64().unwrap()).collect()).unwrap_or_else(|| vec![1.0; index.len() / 2]);
+    let at = |k: usize| Vec3::new(coords[3 * k], coords[3 * k + 1], coords[3 * k + 2]);
+    let dummies: Vec<usize> = (0..numbers.len()).filter(|&k| numbers[k] == 0).collect();
+    let kept: Vec<usize> = (0..numbers.len()).filter(|&k| numbers[k] != 0).collect();
+    let index_of = |k: usize| kept.iter().position(|&x| x == k);
+    let mut bonds: Bonds = (0..index.len() / 2).filter_map(|k| Some((index_of(index[2 * k])?, index_of(index[2 * k + 1])?, BondOrder::from_value(orders[k])))).collect();
+    let (metal, mut donors): (Vec3, Vec<Vec<usize>>) = match hapto {
+        None => {
+            assert_eq!(dummies.len(), 1, "{name}: one dummy atom");
+            let d = dummies[0];
+            let donors = (0..index.len() / 2)
+                .filter_map(|k| match (index[2 * k], index[2 * k + 1]) {
+                    (a, b) if a == d => index_of(b),
+                    (a, b) if b == d => index_of(a),
+                    _ => None,
+                })
+                .map(|a| vec![a])
+                .collect();
+            (at(d), donors)
+        }
+        Some(count) => {
+            let heavy: Vec<usize> = kept.iter().copied().filter(|&k| numbers[k] > 1).collect();
+            let centre = heavy.iter().map(|&k| at(k)).sum::<Vec3>() / heavy.len() as f32;
+            let metal = *dummies.iter().max_by(|&&a, &&b| at(a).distance(centre).total_cmp(&at(b).distance(centre))).unwrap();
+            let mut near = heavy.clone();
+            near.sort_by(|&a, &b| at(a).distance(at(metal)).total_cmp(&at(b).distance(at(metal))));
+            near.truncate(count);
+            // One donor per connected piece of the bonding atoms.
+            let near: Vec<usize> = near.iter().map(|&k| index_of(k).unwrap()).collect();
+            let mut donors: Vec<Vec<usize>> = Vec::new();
+            for &a in &near {
+                let joined: Vec<usize> = donors.iter().enumerate().filter(|(_, d)| d.iter().any(|&x| bonds.iter().any(|&(p, q, _)| (p, q) == (a, x) || (p, q) == (x, a)))).map(|(i, _)| i).collect();
+                match joined.as_slice() {
+                    [] => donors.push(vec![a]),
+                    [first, rest @ ..] => {
+                        let mut merged = std::mem::take(&mut donors[*first]);
+                        merged.push(a);
+                        for &r in rest.iter().rev() {
+                            merged.extend(donors.remove(r));
+                        }
+                        donors[*first] = merged;
+                    }
+                }
+            }
+            donors.retain(|d| !d.is_empty());
+            for d in &mut donors {
+                d.sort_unstable();
+            }
+            // A ring bonded through all its atoms (Cp, arenes, C7H7, COT)
+            // is aromatic, whatever Kekulé structure the file draws.
+            for d in &donors {
+                let inside: Vec<usize> = (0..bonds.len()).filter(|&k| d.contains(&bonds[k].0) && d.contains(&bonds[k].1)).collect();
+                if d.len() >= 5 && inside.len() == d.len() {
+                    for k in inside {
+                        bonds[k].2 = Some(BondOrder::Aromatic);
+                    }
+                }
+            }
+            (at(metal), donors)
+        }
+    };
+    let positions: Vec<Vec3> = kept.iter().map(|&k| at(k) - metal).collect();
+    let centre_of = |d: &Vec<usize>| d.iter().map(|&a| positions[a]).sum::<Vec3>() / d.len() as f32;
+    let mean: Vec3 = donors.iter().map(|d| centre_of(d).normalize()).sum();
+    if donors.len() > 2 && mean.length() > 0.1 {
+        let m = mean.normalize();
+        let first = (0..donors.len()).max_by(|&a, &b| centre_of(&donors[a]).normalize().dot(m).total_cmp(&centre_of(&donors[b]).normalize().dot(m))).unwrap();
+        let central = donors.remove(first);
+        donors.insert(0, central);
+    }
+    Fragment {
+        kind: FragmentKind::Ligand,
+        atomic_numbers: kept.iter().map(|&k| numbers[k]).collect(),
+        positions,
+        attach: None,
+        bonds,
+        coordination: Some(Coordination { metal: Vec3::ZERO, donors }),
+    }
+}
+
+/// A mer pincer: a six-membered ring whose atom 0 is the central donor,
+/// with an arm on atoms 1 and 5 (ring atom, linker, donor), each arm closing
+/// a five-membered ring with the metal. `extra`: a five-membered ring the
+/// donor and linker belong to (an NHC or cAAC: its other three atoms from
+/// the donor round to the linker, and the four bonds' orders). `groups`:
+/// which atoms' hydrogens become which group (donor, linker, extra atom k).
+struct Pincer<'a> {
+    ring: [u32; 6],
+    linker: u32,
+    donor: u32,
+    linker_donor: BondOrder,
+    extra: Option<([u32; 3], [BondOrder; 4])>,
+    groups: Vec<(Arm, &'a Fragment)>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Arm {
+    Donor,
+    Linker,
+    Extra(usize),
+}
+
+/// The vertices of a regular polygon of `n` sides on the edge a-b (in the
+/// xy plane), on the side away from `away`: a, b, then the others in turn.
+fn polygon_on_edge(a: Vec3, b: Vec3, n: usize, away: Vec3) -> Vec<Vec3> {
+    let turn = std::f32::consts::TAU / n as f32;
+    let walk = |sign: f32| {
+        let mut points = vec![a, b];
+        for _ in 2..n {
+            let (p, q) = (points[points.len() - 2], points[points.len() - 1]);
+            let d = q - p;
+            let (s, c) = (sign * turn).sin_cos();
+            points.push(q + Vec3::new(d.x * c - d.y * s, d.x * s + d.y * c, 0.0));
+        }
+        points
+    };
+    let centre = |pts: &[Vec3]| pts.iter().copied().sum::<Vec3>() / pts.len() as f32;
+    let (left, right) = (walk(1.0), walk(-1.0));
+    if centre(&left).distance(away) > centre(&right).distance(away) { left } else { right }
+}
+
+/// A pincer composed on a placeholder Pd (with a Cl across from the central
+/// donor), tidied by Clean with ideal metals; then the Pd and Cl removed
+/// and the Pd's place kept as where the metal sits.
+fn pincer(spec: &Pincer) -> Fragment {
+    let edge = 1.40f32;
+    // The central ring: atom 0 at the origin, the ring toward -x.
+    let ring_centre = Vec3::new(-edge, 0.0, 0.0);
+    let ring: Vec<Vec3> = (0..6).map(|k| ring_centre + edge * Vec3::new((60.0 * k as f32).to_radians().cos(), (60.0 * k as f32).to_radians().sin(), 0.0)).collect();
+    let mut z: Vec<u32> = spec.ring.to_vec();
+    let mut p = ring.clone();
+    let mut bonds: Vec<Bond> = (0..6).map(|k| Bond { atom_a: k, atom_b: (k + 1) % 6, order: Some(BondOrder::Aromatic) }).collect();
+    let mut metal_points = Vec::new();
+    let mut arms = Vec::new();
+    for side in [1usize, 5] {
+        // The chelate ring: centre donor, ring atom, linker, donor, metal.
+        let five = polygon_on_edge(ring[0], ring[side], 5, ring_centre);
+        let (linker, donor) = (z.len(), z.len() + 1);
+        z.extend([spec.linker, spec.donor]);
+        p.extend([five[2], five[3]]);
+        bonds.push(Bond { atom_a: side, atom_b: linker, order: Some(BondOrder::Single) });
+        bonds.push(Bond { atom_a: linker, atom_b: donor, order: Some(spec.linker_donor) });
+        metal_points.push(five[4]);
+        let mut extra = Vec::new();
+        if let Some((atoms, orders)) = spec.extra {
+            let other = polygon_on_edge(p[donor], p[linker], 5, five[4]);
+            let first = z.len();
+            z.extend(atoms);
+            p.extend(&other[2..5]);
+            extra = (first..first + 3).collect();
+            let chain = [donor, first, first + 1, first + 2, linker];
+            for k in 0..4 {
+                bonds.push(Bond { atom_a: chain[k], atom_b: chain[k + 1], order: Some(orders[k]) });
+            }
+        }
+        arms.push((linker, donor, extra));
+    }
+    let metal_at = (metal_points[0] + metal_points[1]) * 0.5;
+    let metal = z.len();
+    z.push(46);
+    p.push(metal_at);
+    let chloride = z.len();
+    z.push(17);
+    p.push(metal_at + (metal_at - ring[0]).normalize() * 2.3);
+    for d in [0, arms[0].1, arms[1].1, chloride] {
+        bonds.push(Bond { atom_a: metal, atom_b: d, order: Some(BondOrder::Single) });
+    }
+    let mut m = Molecule { atomic_numbers: z, positions: p, bonds };
+    // Hydrogens everywhere but on the donors that bond as carbon (the
+    // deprotonated ring carbon, carbenes) and the metal.
+    let pairs = |m: &Molecule| -> Vec<(usize, usize)> { m.bonds.iter().map(|b| (b.atom_a, b.atom_b)).collect() };
+    let skip: Vec<usize> = [0, arms[0].1, arms[1].1].into_iter().filter(|&a| m.atomic_numbers[a] == 6).chain([metal, chloride]).collect();
+    let targets: Vec<usize> = (0..m.atomic_numbers.len()).filter(|a| !skip.contains(a)).collect();
+    let mut track: Vec<usize> = (0..m.atomic_numbers.len()).collect();
+    let step = add_hydrogens(&m, &pairs(&m), &targets, View::default());
+    track = track.iter().map(|&t| step.atom_map[t].unwrap()).collect();
+    m = step.molecule;
+    // Groups in place of hydrogens.
+    for &(arm, group) in &spec.groups {
+        for (linker, donor, extra) in &arms {
+            let host = match arm {
+                Arm::Donor => *donor,
+                Arm::Linker => *linker,
+                Arm::Extra(k) => extra[k],
+            };
+            loop {
+                let at = track[host];
+                let pairs = pairs(&m);
+                let hydrogen = pairs.iter().filter_map(|&(a, b)| if a == at { Some(b) } else if b == at { Some(a) } else { None }).find(|&h| m.atomic_numbers[h] == 1);
+                let Some(h) = hydrogen else { break };
+                let placed = place(&m, &pairs, group, Site::Replace(h), View::default()).unwrap();
+                track = track.iter().map(|&t| placed.atom_map[t].unwrap_or(usize::MAX)).collect();
+                m = placed.molecule;
+            }
+        }
+    }
+    let (metal, chloride) = (track[metal], track[chloride]);
+    let orders = m.bonds.iter().filter_map(|b| Some((b.atom_a, b.atom_b, b.order?.value()))).collect();
+    let options = CleanOptions { twist: true, ideal_metals: true, held: vec![metal, chloride], orders, ..Default::default() };
+    let mut positions = m.positions.clone();
+    for _ in 0..3 {
+        positions = clean(&m.atomic_numbers, &positions, &pairs(&m), &options).positions;
+    }
+    let keep: Vec<usize> = (0..m.atomic_numbers.len()).filter(|&k| k != metal && k != chloride).collect();
+    let origin = positions[metal];
+    let new_index = |k: usize| keep.iter().position(|&x| x == k).unwrap();
+    let donors = vec![vec![new_index(track[0])], vec![new_index(track[arms[0].1])], vec![new_index(track[arms[1].1])]];
+    Fragment {
+        kind: FragmentKind::Ligand,
+        atomic_numbers: keep.iter().map(|&k| m.atomic_numbers[k]).collect(),
+        positions: keep.iter().map(|&k| positions[k] - origin).collect(),
+        attach: None,
+        bonds: m.bonds.iter().filter_map(|b| Some((keep.iter().position(|&k| k == b.atom_a)?, keep.iter().position(|&k| k == b.atom_b)?, b.order))).collect(),
+        coordination: Some(Coordination { metal: Vec3::ZERO, donors }),
+    }
+}
+
+/// A ligand tidied by Clean with a placeholder metal bonded to its donors,
+/// both held (so its other atoms keep clear of the metal).
+fn tidied(mut f: Fragment) -> Fragment {
+    let c = f.coordination.clone().unwrap();
+    let n = f.atomic_numbers.len();
+    let mut z = f.atomic_numbers.clone();
+    z.push(26);
+    let mut positions = f.positions.clone();
+    positions.push(c.metal);
+    let mut pairs: Vec<(usize, usize)> = f.bonds.iter().map(|&(a, b, _)| (a, b)).collect();
+    pairs.extend(c.donors.concat().into_iter().map(|d| (d, n)));
+    let held: Vec<usize> = c.donors.concat().into_iter().chain([n]).collect();
+    let orders = f.bonds.iter().filter_map(|&(a, b, o)| Some((a, b, o?.value()))).collect();
+    let options = CleanOptions { twist: true, held, orders, ..Default::default() };
+    for _ in 0..3 {
+        positions = clean(&z, &positions, &pairs, &options).positions;
+    }
+    positions.truncate(n);
+    f.positions = positions;
+    f
+}
+
+/// A bidentate ligand closing a five-membered ring with the metal (M, donor,
+/// linker, linker, donor), composed on a placeholder square-planar Pd (two
+/// Cl across from the donors) and tidied; `group` replaces the donors'
+/// hydrogens.
+fn chelate_five(donor: u32, linker: u32, group: &Fragment) -> Fragment {
+    let five = polygon_on_edge(Vec3::ZERO, Vec3::new(1.5, 0.0, 0.0), 5, Vec3::new(0.0, -5.0, 0.0));
+    // five[0] is the metal; then donor, linker, linker, donor.
+    let mut z = vec![46, donor, linker, linker, donor, 17, 17];
+    let metal = five[0];
+    let away = |d: Vec3| metal + (metal - d).normalize() * 2.3;
+    let mut p = vec![metal, five[1], five[2], five[3], five[4], away(five[1]), away(five[4])];
+    let single = Some(BondOrder::Single);
+    let bonds: Vec<Bond> = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 0), (0, 5), (0, 6)].iter().map(|&(a, b)| Bond { atom_a: a, atom_b: b, order: single }).collect();
+    let mut m = Molecule { atomic_numbers: std::mem::take(&mut z), positions: std::mem::take(&mut p), bonds };
+    let pairs = |m: &Molecule| -> Vec<(usize, usize)> { m.bonds.iter().map(|b| (b.atom_a, b.atom_b)).collect() };
+    let step = add_hydrogens(&m, &pairs(&m), &[1, 2, 3, 4], View::default());
+    let mut track: Vec<usize> = (0..7).map(|t| step.atom_map[t].unwrap()).collect();
+    m = step.molecule;
+    for donor_index in [1, 4] {
+        loop {
+            let at = track[donor_index];
+            let pairs = pairs(&m);
+            let Some(h) = pairs.iter().filter_map(|&(a, b)| if a == at { Some(b) } else if b == at { Some(a) } else { None }).find(|&h| m.atomic_numbers[h] == 1) else { break };
+            let placed = place(&m, &pairs, group, Site::Replace(h), View::default()).unwrap();
+            track = track.iter().map(|&t| placed.atom_map[t].unwrap()).collect();
+            m = placed.molecule;
+        }
+    }
+    let held = vec![track[0], track[5], track[6]];
+    let orders = m.bonds.iter().filter_map(|b| Some((b.atom_a, b.atom_b, b.order?.value()))).collect();
+    let options = CleanOptions { twist: true, ideal_metals: true, held: held.clone(), orders, ..Default::default() };
+    let mut positions = m.positions.clone();
+    for _ in 0..3 {
+        positions = clean(&m.atomic_numbers, &positions, &pairs(&m), &options).positions;
+    }
+    let keep: Vec<usize> = (0..m.atomic_numbers.len()).filter(|k| !held.contains(k)).collect();
+    let origin = positions[track[0]];
+    let index = |k: usize| keep.iter().position(|&x| x == k).unwrap();
+    Fragment {
+        kind: FragmentKind::Ligand,
+        atomic_numbers: keep.iter().map(|&k| m.atomic_numbers[k]).collect(),
+        positions: keep.iter().map(|&k| positions[k] - origin).collect(),
+        attach: None,
+        bonds: m.bonds.iter().filter_map(|b| Some((keep.iter().position(|&k| k == b.atom_a)?, keep.iter().position(|&k| k == b.atom_b)?, b.order))).collect(),
+        coordination: Some(Coordination { metal: Vec3::ZERO, donors: vec![vec![index(track[1])], vec![index(track[4])]] }),
+    }
+}
+
+/// Prints how a composed ligand sits on its metal: donor distances and
+/// angles, and the closest non-bonded contact to the metal.
+fn report(key: &str, f: &Fragment) {
+    let c = f.coordination.as_ref().unwrap();
+    let centres: Vec<Vec3> = c.donors.iter().map(|d| d.iter().map(|&a| f.positions[a]).sum::<Vec3>() / d.len() as f32 - c.metal).collect();
+    let lengths: Vec<String> = centres.iter().map(|v| format!("{:.2}", v.length())).collect();
+    let mut angles = Vec::new();
+    for i in 0..centres.len() {
+        for j in (i + 1)..centres.len() {
+            angles.push(format!("{:.0}", centres[i].angle_between(centres[j]).to_degrees()));
+        }
+    }
+    let donor_atoms: Vec<usize> = c.donors.concat();
+    let closest = (0..f.atomic_numbers.len()).filter(|a| !donor_atoms.contains(a)).map(|a| f.positions[a].distance(c.metal)).fold(f32::INFINITY, f32::min);
+    eprintln!("{key:<14} donors at {} A, angles {} deg, nearest other atom {closest:.2} A", lengths.join(" "), angles.join(" "));
 }
 
 fn entry(key: &str, label: &str, name: &str, tab: Tab, find: &str, source: &str, fragment: Fragment) -> LibraryEntry {
@@ -420,6 +748,7 @@ fn main() {
         positions: vec![Vec3::ZERO, Vec3::new(0.0, 0.0, 1.10)],
         attach: Some(Attachment { atom: 0, toward: Vec3::NEG_Z, order: 1.0 }),
         bonds: vec![(0, 1, Some(BondOrder::Triple))],
+        coordination: None,
     };
     e.push(entry("dinitrogen", "N2", "Dinitrogen", Ligands, "end-on", "N-N 1.10 A", n2));
     for (key, label, name, find, element, neighbours) in [
@@ -445,6 +774,112 @@ fn main() {
     e.push(entry("simes", "SIMes", "SIMes", Ligands, &format!("{carbene_find} 1,3-dimesitylimidazolidin-2-ylidene"), composed, nhc(pc("imidazolidine"), Some(&av("groups/aromatics/mesityl")))));
     e.push(entry("sipr", "SIPr", "SIPr", Ligands, &format!("{carbene_find} 1,3-bis(2,6-diisopropylphenyl)imidazolidin-2-ylidene"), composed, nhc(pc("imidazolidine"), Some(&dipp))));
     e.push(entry("caac", "cAAC", "cAAC (Me2, Dipp)", Ligands, "carbene cyclic alkyl amino carbene CAAC", dft, caac));
+    // Ligands bonding through several atoms: chelates, pincers, tripodal,
+    // macrocycles (Avogadro), then pincers composed here.
+    let multi = |name: &str| avogadro_multi(&s.avogadro, name, None);
+    for (key, label, name, find, path) in [
+        ("bpy", "bpy", "2,2'-Bipyridine", "bipyridine bidentate chelate", "ligands/bidentate/bpy-bipyridine"),
+        ("phen", "phen", "1,10-Phenanthroline", "phenanthroline bidentate chelate", "ligands/bidentate/phenanthroline"),
+        ("en", "en", "Ethylenediamine", "ethane-1,2-diamine bidentate chelate", "ligands/bidentate/en-ethylenediamine"),
+        ("tmeda", "tmeda", "TMEDA", "tetramethylethylenediamine bidentate chelate", "ligands/bidentate/tmeda-tetramethylethylenediamine"),
+        ("acac", "acac", "Acetylacetonate", "pentane-2,4-dionate bidentate chelate O,O", "ligands/bidentate/acac-acetylacetonate"),
+        ("oxalate", "ox", "Oxalate", "bidentate chelate O,O", "ligands/bidentate/oxalate"),
+        ("dmg", "dmgH", "Dimethylglyoximate", "dimethylglyoxime bidentate chelate", "ligands/bidentate/dimethylglyoxime"),
+        ("quinolinolate", "quin", "8-Quinolinolate", "8-hydroxyquinoline oxine bidentate chelate N,O", "ligands/bidentate/8-hydroxyquinoline"),
+        ("dithiolene", "S2C2H2", "Ethenedithiolate", "dithiolene bidentate chelate S,S", "ligands/bidentate/dithiolene"),
+        ("dmpe", "dmpe", "dmpe", "1,2-bis(dimethylphosphino)ethane diphosphine bidentate chelate", "ligands/bidentate/dmpe-1,2-bis(dimethylphosphino)ethane"),
+        ("dppe", "dppe", "dppe", "1,2-bis(diphenylphosphino)ethane diphosphine bidentate chelate", "ligands/bidentate/dppe-1,2-bis(diphenylphosphino)ethane"),
+        ("terpy", "terpy", "2,2':6',2''-Terpyridine", "terpyridine pincer tridentate NNN mer", "ligands/tridentate/terpyridine"),
+        ("tp", "Tp", "Hydrotris(pyrazolyl)borate", "scorpionate tridentate fac", "ligands/tridentate/tp-scorpionate"),
+        ("tacn", "tacn", "1,4,7-Triazacyclononane", "tridentate fac macrocycle", "ligands/tridentate/tacn-147-triazacyclononane"),
+        ("triphos", "triphos", "Triphos", "1,1,1-tris(diphenylphosphinomethyl)ethane tridentate fac phosphine", "ligands/tridentate/triphos"),
+        ("porphine", "porph", "Porphinato", "porphyrin porphine tetradentate macrocycle", "ligands/tetradentate/porphin"),
+        ("phthalocyanine", "Pc", "Phthalocyaninato", "phthalocyanine tetradentate macrocycle", "ligands/tetradentate/phthalocyanine"),
+        ("salen", "salen", "Salen", "N,N'-bis(salicylidene)ethylenediamine tetradentate", "ligands/tetradentate/salen"),
+        ("cyclam", "cyclam", "Cyclam", "1,4,8,11-tetraazacyclotetradecane tetradentate macrocycle", "ligands/tetradentate/cyclam"),
+        ("cyclen", "cyclen", "Cyclen", "1,4,7,10-tetraazacyclododecane tetradentate macrocycle", "ligands/tetradentate/cyclen"),
+    ] {
+        // Avogadro's dppe is broken (P-C 1.55, P-P 2.53 A): composed here
+        // instead. Its triphos has phenyl H's at the metal: tidied.
+        let (f, source) = match key {
+            "dppe" => (chelate_five(15, 6, &phenyl), composed.to_string()),
+            "triphos" => (tidied(multi(path)), format!("{}, tidied with clean", avo(path))),
+            _ => (multi(path), avo(path)),
+        };
+        if key == "dppe" {
+            report(key, &f);
+        }
+        e.push(entry(key, label, name, Ligands, find, &source, f));
+    }
+    let tbu = av("groups/alkanes/t-butyl");
+    let ipr = av("groups/alkanes/iso-propyl");
+    let (n, c, o, p) = (7, 6, 8, 15);
+    let single = BondOrder::Single;
+    let aromatic_c = [c, c, c, c, c, c];
+    let pyridine = [n, c, c, c, c, c];
+    let pincers: Vec<(&str, &str, &str, &str, Pincer)> = vec![
+        ("pnp-ipr", "PNP-iPr", "PNP (iPr)", "2,6-bis(diisopropylphosphinomethyl)pyridine pincer tridentate", Pincer { ring: pyridine, linker: c, donor: p, linker_donor: single, extra: None, groups: vec![(Arm::Donor, &ipr)] }),
+        ("pnp-tbu", "PNP-tBu", "PNP (tBu)", "2,6-bis(di-tert-butylphosphinomethyl)pyridine pincer tridentate", Pincer { ring: pyridine, linker: c, donor: p, linker_donor: single, extra: None, groups: vec![(Arm::Donor, &tbu)] }),
+        ("pcp-tbu", "PCP-tBu", "PCP (tBu)", "2,6-bis(di-tert-butylphosphinomethyl)phenyl pincer tridentate cyclometalated", Pincer { ring: aromatic_c, linker: c, donor: p, linker_donor: single, extra: None, groups: vec![(Arm::Donor, &tbu)] }),
+        ("pocop-tbu", "POCOP-tBu", "POCOP (tBu)", "2,6-bis(di-tert-butylphosphinito)phenyl pincer tridentate", Pincer { ring: aromatic_c, linker: o, donor: p, linker_donor: single, extra: None, groups: vec![(Arm::Donor, &tbu)] }),
+        ("ncn", "NCN", "NCN", "2,6-bis(dimethylaminomethyl)phenyl van Koten pincer tridentate cyclometalated", Pincer { ring: aromatic_c, linker: c, donor: n, linker_donor: single, extra: None, groups: vec![(Arm::Donor, &methyl)] }),
+        ("pdi-dipp", "PDI-Dipp", "Bis(imino)pyridine (Dipp)", "PDI pyridine diimine NNN pincer tridentate", Pincer { ring: pyridine, linker: c, donor: n, linker_donor: BondOrder::Double, extra: None, groups: vec![(Arm::Linker, &methyl), (Arm::Donor, &dipp)] }),
+        ("cnc-dipp", "CNC-Dipp", "CNC bis(NHC)pyridine (Dipp)", "2,6-bis(imidazol-2-ylidene)pyridine NHC carbene pincer tridentate", Pincer {
+            ring: pyridine,
+            linker: n,
+            donor: c,
+            linker_donor: single,
+            extra: Some(([n, c, c], [single, single, BondOrder::Double, single])),
+            groups: vec![(Arm::Extra(0), &dipp)],
+        }),
+        ("cnc-caac", "CNC-cAAC", "CNC bis(cAAC)pyridine", "2,6-bis(cAAC)pyridine cyclic alkyl amino carbene pincer tridentate", Pincer {
+            ring: pyridine,
+            linker: n,
+            donor: c,
+            linker_donor: single,
+            extra: Some(([c, c, c], [single, single, single, single])),
+            groups: vec![(Arm::Extra(0), &methyl), (Arm::Extra(2), &methyl)],
+        }),
+    ];
+    for (key, label, name, find, spec) in &pincers {
+        let f = pincer(spec);
+        report(key, &f);
+        e.push(entry(key, label, name, Ligands, find, composed, f));
+    }
+    // η ligands (Avogadro), and ring-methylated ones composed here.
+    let eta = |name: &str, hapto: usize| avogadro_multi(&s.avogadro, name, Some(hapto));
+    for (key, label, name, find, path, hapto) in [
+        ("cp", "Cp", "η5-Cyclopentadienyl", "cyclopentadienyl eta5 haptic C5H5", "ligands/haptic/eta5-Cp-cyclopentyl", 5),
+        ("indenyl", "Ind", "η5-Indenyl", "indenyl eta5 haptic", "ligands/haptic/eta5-indenyl", 5),
+        ("eta6-benzene", "C6H6", "η6-Benzene", "arene benzene eta6 haptic piano stool", "ligands/haptic/eta6-benzene", 6),
+        ("eta2-ethylene", "C2H4", "η2-Ethylene", "alkene olefin ethene eta2 haptic", "ligands/haptic/eta2-ethylene", 2),
+        ("eta2-acetylene", "C2H2", "η2-Acetylene", "alkyne ethyne eta2 haptic", "ligands/haptic/eta2-acetylene", 2),
+        ("allyl", "allyl", "η3-Allyl", "allyl eta3 haptic C3H5", "ligands/haptic/eta3-alyl", 3),
+        ("butadiene", "C4H6", "η4-Butadiene", "diene eta4 haptic", "ligands/haptic/eta4-butadiene", 4),
+        ("cod", "COD", "1,5-Cyclooctadiene", "cyclooctadiene cod eta2 eta2 diene haptic", "ligands/haptic/eta4-cyclo-octadiene", 4),
+        ("tropylium", "C7H7", "η7-Cycloheptatrienyl", "tropylium cycloheptatrienyl eta7 haptic", "ligands/haptic/eta7-cycloheptyl", 7),
+        ("cot", "COT", "η8-Cyclooctatetraene", "cyclooctatetraene eta8 haptic", "ligands/haptic/eta8-cyclooctyl", 8),
+    ] {
+        e.push(entry(key, label, name, Ligands, find, &avo(path), eta(path, hapto)));
+    }
+    let ring_atoms = |f: &Fragment| f.coordination.as_ref().unwrap().donors[0].clone();
+    let cp = eta("ligands/haptic/eta5-Cp-cyclopentyl", 5);
+    let cp_star = substituted(&cp, &ring_atoms(&cp), &methyl);
+    report("cp*", &cp_star);
+    e.push(entry("cp-star", "Cp*", "η5-Pentamethylcyclopentadienyl", Ligands, "Cp* pentamethylcyclopentadienyl C5Me5 eta5 haptic", composed, cp_star));
+    let benzene = eta("ligands/haptic/eta6-benzene", 6);
+    let hexamethyl = substituted(&benzene, &ring_atoms(&benzene), &methyl);
+    report("c6me6", &hexamethyl);
+    e.push(entry("c6me6", "C6Me6", "η6-Hexamethylbenzene", Ligands, "hexamethylbenzene arene eta6 haptic piano stool", composed, hexamethyl));
+    let ring = ring_atoms(&benzene);
+    let para = *ring.iter().max_by(|&&a, &&b| benzene.positions[a].distance(benzene.positions[ring[0]]).total_cmp(&benzene.positions[b].distance(benzene.positions[ring[0]]))).unwrap();
+    let toluene = substituted(&benzene, &[ring[0]], &methyl);
+    // The para carbon, found again by position (indices moved).
+    let para_at = benzene.positions[para];
+    let para_now = (0..toluene.atomic_numbers.len()).min_by(|&a, &b| toluene.positions[a].distance(para_at).total_cmp(&toluene.positions[b].distance(para_at))).unwrap();
+    let cymene = substituted(&toluene, &[para_now], &ipr);
+    report("p-cymene", &cymene);
+    e.push(entry("p-cymene", "p-cymene", "η6-p-Cymene", Ligands, "cymene 4-isopropyltoluene arene eta6 haptic piano stool", composed, cymene));
     // Molecules.
     for (key, label, name, find) in [
         ("water", "H2O", "Water", ""),
@@ -476,7 +911,9 @@ fn main() {
                   # each entry names its source. Avogadro fragments: BSD-3-Clause\n\
                   # (library-avogadro-LICENSE.txt). PubChem 3D conformers: public domain.\n\
                   # Coordinates in angstrom; attach is the 1-based bonding atom, toward\n\
-                  # the direction from it to the atom it bonds to.\n\n";
+                  # the direction from it to the atom it bonds to. A ligand bonding\n\
+                  # through several atoms has metal (where the metal sits) and donors\n\
+                  # (lists of 1-based atoms: one for a sigma donor, several for eta).\n\n";
     let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/library.toml");
     std::fs::write(&out, write_library(header, &e)).unwrap();
     println!("{} entries written to {}", e.len(), out.display());

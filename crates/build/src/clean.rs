@@ -312,6 +312,9 @@ pub(crate) fn build_model(z: &[u32], p: &[DVec3], bonds: &[(usize, usize)], opti
             continue;
         }
         let (steric, lone) = domains(c);
+        // A four-coordinate metal is square planar when two of its bonds
+        // are already near trans, tetrahedral otherwise.
+        let widest = (0..k).flat_map(|x| ((x + 1)..k).map(move |y| (x, y))).map(|(x, y)| (p[around[x]] - p[c]).angle_between(p[around[y]] - p[c]).to_degrees()).fold(0.0, f64::max);
         for x in 0..k {
             for y in (x + 1)..k {
                 let (a, b) = (around[x], around[y]);
@@ -324,8 +327,8 @@ pub(crate) fn build_model(z: &[u32], p: &[DVec3], bonds: &[(usize, usize)], opti
                         match k {
                             2 => 180.0,
                             3 => 120.0,
-                            4 if current > 100.0 => 109.47,
-                            4 => nearest(&[90.0, 180.0]),
+                            4 if widest > 145.0 => nearest(&[90.0, 180.0]),
+                            4 => 109.47,
                             5 => nearest(&[90.0, 120.0, 180.0]),
                             6 => nearest(&[90.0, 180.0]),
                             _ => current,

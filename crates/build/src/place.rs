@@ -8,7 +8,10 @@
 //! It is then turned about the new bond to the turn with the most room
 //! (every 10°, then every 1° near the best), which also makes it staggered.
 //! A molecule (or a group) placed in empty space goes where it is put; a
-//! group placed there gets a hydrogen on its open bond.
+//! group placed there gets a hydrogen on its open bond. On a metal, a
+//! group or ligand goes on the metal's first free site (`metal`), and a
+//! ligand bonding through several atoms (chelates, pincers, η ligands)
+//! only there.
 //!
 //! Everything is computed in `f64` and is repeatable: the same placement
 //! gives the same coordinates.
@@ -19,6 +22,7 @@ use apost3dview_core::{element_data, perceive_bonds, Bond, BondOrder, Molecule};
 use glam::{DQuat, DVec3, Vec3};
 
 use crate::clean::{bond_lengths, bond_target, is_metal, valence_electrons};
+use crate::metal::{ligand_options, Coordination, MetalShape};
 
 /// What a fragment is, which decides what happens in empty space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,6 +57,9 @@ pub struct Fragment {
     /// Its own bonds with their orders, if known (pairs of its atoms);
     /// empty: found by distance when placed.
     pub bonds: Vec<(usize, usize, Option<BondOrder>)>,
+    /// How it bonds to a metal through several atoms (chelates, pincers,
+    /// η ligands); `None` for anything bonding through `attach` alone.
+    pub coordination: Option<Coordination>,
 }
 
 /// Where a fragment goes.
@@ -164,7 +171,7 @@ pub fn element_fragment_with(z: u32, order: BondOrder) -> Fragment {
         atomic_numbers.push(1);
         positions.push((*d * length).as_vec3());
     }
-    Fragment { kind: FragmentKind::Group, atomic_numbers, positions, attach: Some(Attachment { atom: 0, toward: Vec3::Z, order: order.value() }), bonds }
+    Fragment { kind: FragmentKind::Group, atomic_numbers, positions, attach: Some(Attachment { atom: 0, toward: Vec3::Z, order: order.value() }), bonds, coordination: None }
 }
 
 /// Whether `element` can bond by `order` and keep its usual valence (C, N,
@@ -341,7 +348,7 @@ fn plane_normal(units: &[DVec3], toward: DVec3, right: DVec3) -> DVec3 {
 
 /// The rotation turning unit vector `from` onto unit vector `to` (exact
 /// also for tiny and opposite turns).
-fn rotation_between(from: DVec3, to: DVec3) -> DQuat {
+pub(crate) fn rotation_between(from: DVec3, to: DVec3) -> DQuat {
     let axis = from.cross(to);
     let angle = axis.length().atan2(from.dot(to));
     if axis.length() < 1e-12 {
@@ -373,6 +380,19 @@ pub fn place(molecule: &Molecule, bonds: &[(usize, usize)], fragment: &Fragment,
     let n = molecule.atomic_numbers.len();
     if fragment.atomic_numbers.is_empty() || fragment.atomic_numbers.len() != fragment.positions.len() {
         return Err("This group has no atoms.".into());
+    }
+    // On a metal: the metal's first free site (or the first way a ligand
+    // with several donors fits its free sites).
+    if let Site::On(metal) = site
+        && metal < n
+        && is_metal(molecule.atomic_numbers[metal])
+        && fragment.coordination().is_some()
+    {
+        let options = ligand_options(molecule, bonds, metal, fragment, MetalShape::Auto, view)?;
+        return options.choices.into_iter().next().map(|c| c.placement).ok_or_else(|| "No free site for it".to_string());
+    }
+    if fragment.coordination.is_some() && !matches!(site, Site::Free(_)) {
+        return Err("This ligand binds to a metal through several atoms: point at a metal atom.".into());
     }
     let z = &molecule.atomic_numbers;
     let neighbors = neighbor_lists(n, bonds);
@@ -710,6 +730,7 @@ pub fn join(molecule: &Molecule, a: usize, b: usize, order: BondOrder, view: Vie
             .iter()
             .filter_map(|x| Some((index_of(x.atom_a)?, index_of(x.atom_b)?, x.order)))
             .collect(),
+        coordination: None,
     };
     // The molecule without the moving piece, then the piece placed on it.
     let without = crate::delete_atoms(molecule, &moving);
@@ -870,6 +891,7 @@ pub fn group_from_selection(molecule: &Molecule, bonds: &[(usize, usize)], selec
             .iter()
             .filter_map(|b| Some((atoms.iter().position(|&x| x == b.atom_a)?, atoms.iter().position(|&x| x == b.atom_b)?, b.order)))
             .collect(),
+        coordination: None,
     })
 }
 

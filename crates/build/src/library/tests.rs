@@ -112,6 +112,22 @@ fn every_entry_is_sound() {
         };
         let pairs: Vec<(usize, usize)> = host.bonds.iter().map(|b| (b.atom_a, b.atom_b)).collect();
         let placed = place(&host, &pairs, &entry.fragment, site, View::default()).unwrap().molecule;
+        if let Some(c) = &entry.fragment.coordination {
+            let to_metal = placed.bonds.iter().filter(|b| b.atom_a == 0 || b.atom_b == 0).count();
+            let wanted: usize = c.donors.iter().map(Vec::len).sum();
+            if to_metal != wanted {
+                problems.push(format!("{}: {to_metal} bonds to the metal, {wanted} donors", entry.key));
+            }
+            // Its donors at their lengths from the metal.
+            for d in &c.donors {
+                for &a in d {
+                    let r = placed.positions[1 + a].length();
+                    if !(1.6..2.9).contains(&r) {
+                        problems.push(format!("{}: donor {} at {r:.2} A from Fe", entry.key, a + 1));
+                    }
+                }
+            }
+        }
         let found = perceive_bonds(&placed.atomic_numbers, &placed.positions).len();
         if found != placed.bonds.len() {
             problems.push(format!("{}: placed, {} bonds drawn but {found} by distance", entry.key, placed.bonds.len()));
