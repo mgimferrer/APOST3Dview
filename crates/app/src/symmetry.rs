@@ -16,6 +16,9 @@ use crate::app::App;
 /// How close a higher group must be to be named next to the group.
 pub(crate) const NEARBY_TOLERANCE: f64 = 0.1;
 
+/// The most mirror planes drawn for a group; above it, its axes only.
+const MOST_PLANES_DRAWN: usize = 4;
+
 /// The symmetry Standard orientation follows: the highest group this close.
 pub(crate) const ORIENTATION_TOLERANCE: f64 = 0.01;
 
@@ -133,8 +136,12 @@ impl App {
         let plane_color = Color32::from_rgba_unmultiplied(40, 130, 200, 22);
         let plane_edge = Color32::from_rgba_unmultiplied(40, 130, 200, 170);
         let font = egui::FontId::proportional(15.0);
+        // Many mirror planes (Oh has nine) would hide everything: then only
+        // the axes, the planes being where the axes say.
+        let planes = candidate.elements.iter().filter(|e| matches!(e, Element::Plane { .. })).count();
         for element in &candidate.elements {
             match element {
+                Element::Plane { .. } if planes > MOST_PLANES_DRAWN => {}
                 Element::Plane { normal } => {
                     let u = normal.any_orthonormal_vector();
                     let v = normal.cross(u);

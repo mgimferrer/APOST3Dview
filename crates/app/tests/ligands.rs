@@ -57,6 +57,15 @@ fn at(harness: &Ui, i: usize) -> Pos2 {
     Pos2::new(p[0], p[1])
 }
 
+/// A point on atom `i`, 12 px from its centre away from the nearest other
+/// atom on screen (which may be drawn in front of it).
+fn clear_of_others(harness: &Ui, i: usize) -> Pos2 {
+    let all = harness.state().atom_window_positions();
+    let centre = Pos2::new(all[i][0], all[i][1]);
+    let nearest = (0..all.len()).filter(|&k| k != i).map(|k| Pos2::new(all[k][0], all[k][1])).min_by(|a, b| a.distance(centre).total_cmp(&b.distance(centre))).unwrap();
+    centre + (centre - nearest).normalized() * 12.0
+}
+
 #[test]
 fn two_cyclopentadienyls_make_ferrocene() {
     let mut harness = built(&[(26, [0.0; 3])]);
@@ -70,7 +79,9 @@ fn two_cyclopentadienyls_make_ferrocene() {
     assert_eq!(harness.state().build_site_markers().len(), 6);
     press(&mut harness, fe);
     assert_eq!(harness.state().atomic_numbers().len(), 11);
-    let fe = at(&harness, 0);
+    // A ring H lies in front of Fe's centre in this view: point at Fe on
+    // its side away from the nearest atom drawn over it.
+    let fe = clear_of_others(&harness, 0);
     hover(&mut harness, fe);
     assert_eq!(harness.state().build_site_markers().len(), 3, "{}", hint(&harness));
     press(&mut harness, fe);

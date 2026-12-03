@@ -152,12 +152,17 @@ Both are one edit each, so **Undo** takes them back.
 
 The Molecule window shows every structure's point group on the **Point group:** line, also without the Build window. It is the group a quantum chemistry program would find: atoms where the symmetry puts them to within 0.0001 Å, about as tight as Gaussian, ORCA (10⁻⁴ bohr) and Q-Chem (10⁻⁵). A geometry optimized without symmetry is rarely that exact, so when the structure is close to a higher group the line names it too, with how far the atoms are from it: "C1 (C3v within 0.0005 Å)".
 
-![CH3F from its calculation, C3v to 0.0005 Å: the C3 axis and the three mirror planes drawn while C3v is chosen](images/build-symmetry.png)
+![CH3F from its calculation, C3v to 0.0005 Å: the Symmetry section open, the C3 axis and the three mirror planes drawn while C3v is chosen](images/build-symmetry.png)
 
-The **Symmetry** part of the Build window lists the groups the structure is close to, each with the largest move an atom would make to have it exactly. Point at one, or click it to choose it, and its symmetry elements are drawn in the view: rotation axes as lines through the center (labeled C2, C3, ...), mirror planes as faint discs, the inversion center as a dot. A group can appear more than once when it can be reached in different ways (two different mirror planes, for example), each with its own move, and the drawing tells them apart.
+In the Build window the Symmetry section says the same in its title, "Symmetry: C1, close to C3v (0.0005 Å)", so it can stay folded. Open it for:
 
-- **Symmetrize to** (the group chosen) moves the atoms so the group is exact, to about 10⁻⁶ Å, so a program finds it. The center and the orientation stay as they are. Like every edit it goes to the copy and can be undone, and the status bar says how far the atoms moved.
+- **Symmetrize to** moves the atoms so the group is exact, to about 10⁻⁶ Å, so a program finds it. It is ready for the group the title names; to symmetrize to another, click that group in the list below the button first. The center and the orientation stay as they are. Like every edit it goes to the copy and can be undone, and the status bar says how far the atoms moved.
 - **Standard orientation** turns and moves the coordinates as Gaussian orients a molecule: the center of nuclear charge at the origin and the main axis of the structure's symmetry (the highest group within 0.01 Å) along z, with x along a perpendicular C2 axis or in a mirror plane. The view turns with the molecule, so the picture doesn't change. It is never done on its own: only this button moves the coordinates that way.
+- The list of the higher groups the structure is close to (within 0.3 Å), each with the largest move an atom would make to have it exactly. Point at one, or click it to choose it, and its symmetry elements are drawn in the view: rotation axes as lines through the center (labeled C2, C3, ...), mirror planes as faint discs (for groups with at most four of them: the nine planes of an octahedron would hide the molecule), the inversion center as a dot.
+
+The list keeps only real choices. A lower group is left out unless it needs less than half the move of every higher group listed: a slightly irregular benzene offers D6h, not the twenty lower groups that each need nearly as much. Moves below 0.0001 Å count as none, so the rounding of a calculation's coordinates doesn't keep groups apart. When the structure has no higher group nearby the section says so.
+
+The groups, rings, ligands and molecules of the Add section are exactly as symmetric as they nearly are in their sources (benzene D6h, a Cp ring C5v about its metal, a phenyl C2v about its bond), and groups and ligands are turned to the exact staggered or symmetric position, so what is built from them has its real point group: two Cp on an Fe give D5d, an arene and three CO on Cr give C3v.
 
 The point groups are checked against pymatgen on 29 structures, from water to C60 and from ideal geometries to real calculations ([File formats and what is validated](formats.md)).
 

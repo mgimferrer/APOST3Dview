@@ -448,10 +448,17 @@ fn symmetry_of_a_molecule() {
     sees(&guide, "Point group:");
     sees_text(&guide, "C1 (C3v within 0.000");
     click(&mut guide, "Build");
-    sees(&guide, "Symmetry");
-    sees_text(&guide, "Groups it is close to");
+    // Folded, its title says the result; Add folded for the picture.
+    sees(&guide, "Symmetry: C1, close to C3v (0.0005 \u{c5})");
+    click(&mut guide, "Add");
+    click(&mut guide, "Symmetry: C1, close to C3v (0.0005 \u{c5})");
+    sees_text(&guide, "Higher groups it is close to");
+    sees(&guide, "Symmetrize to C3v");
     click(&mut guide, "C3v");
     sees(&guide, "Symmetrize to C3v");
+    // The Molecule window folded, so the Build window shows the section whole.
+    let ctx = guide.ctx.clone();
+    guide.state().set_window_collapsed(&ctx, "Molecule", true);
     frame(&mut guide, 0.5, 0.35, 1.6);
     guide.state_mut().pan_view(1.4, 0.0);
     settle(&mut guide);

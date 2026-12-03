@@ -13,6 +13,7 @@ What changed in each version of APOST-3Dview, for its users. The newest version 
 
 ### Fixed
 - Clean with Ideal metals pulled the trans bonds of a square planar metal to the tetrahedral angle; four-coordinate metals with two bonds near trans are now kept square planar.
+- **Symmetry in the Build window**: the list of groups is now short and only holds real choices (a slightly irregular benzene offered 36 groups, now D6h; an exact molecule offered all its subgroups, and other orientations of its own group that would move atoms by 0.15 Å). The section folds, with the point group and the nearby higher group in its title; Symmetrize is ready for that group in one click. Groups with many mirror planes draw their axes only. Library entries are exactly symmetric, and groups and ligands are turned to the exact staggered position, so built molecules have their real point group (two Cp on Fe give D5d, not D5).
 - Clean kept C≡O, isocyanides, nitro groups and azides as they are (it had made their multiple bonds single, so cleaning a metal carbonyl stretched C-O to 1.42 Å).
 - Dihedral angles in Measure had the opposite sign to the IUPAC convention (and to Gaussian, ORCA and Chemcraft). Their size was right. Now positive when, looking from the second atom to the third, the first bond turns clockwise to cover the last one.
 

@@ -162,23 +162,76 @@ impl App {
         });
     }
 
-    /// The point group, the groups the structure is close to (each with
-    /// its largest atom move), and Symmetrize. The group under the pointer,
-    /// or the one chosen, has its elements drawn in the view.
+    /// The point group, the higher groups the structure is close to (each
+    /// with its largest atom move), Symmetrize and Standard orientation.
+    /// The group under the pointer, or the one chosen, has its elements
+    /// drawn in the view.
     fn show_symmetry(&mut self, ui: &mut egui::Ui, active: usize) {
         self.build.symmetry_hover = None;
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Symmetry").strong());
-            ui.label(RichText::new(format!("point group {}", self.point_group_text(active))).weak());
+        let analysis = self.symmetry(active);
+        // The title says the result, so the section can stay folded.
+        let title = match &analysis {
+            None => "Symmetry: \u{2026}".to_string(),
+            Some(a) => {
+                let current = a.group_within(apost3dview_build::PROGRAM_TOLERANCE);
+                match a.highest_above(current, crate::symmetry::NEARBY_TOLERANCE) {
+                    Some(near) => format!("Symmetry: {}, close to {} ({})", current.label, near.label, self.length_text(near.displacement)),
+                    None => format!("Symmetry: {}", current.label),
+                }
+            }
+        };
+        let header = egui::CollapsingHeader::new(RichText::new(title).strong()).id_salt("build_symmetry").default_open(false).show(ui, |ui| {
+            if let Some(analysis) = &analysis {
+                self.show_symmetry_choices(ui, active, analysis);
+            }
         });
-        let Some(analysis) = self.symmetry(active) else { return };
+        header.header_response.on_hover_text(
+            "The point group as a quantum chemistry program finds it (atoms within 0.0001 \u{c5} of where it puts them), and the higher group the structure is close to, if any. Open it to see every higher group within 0.3 \u{c5}, their elements in the view, and to symmetrize.",
+        );
+    }
+
+    /// The higher groups the structure is close to (each with its largest
+    /// atom move), Symmetrize and Standard orientation. The group under the
+    /// pointer, or the one chosen, has its elements drawn in the view.
+    fn show_symmetry_choices(&mut self, ui: &mut egui::Ui, active: usize, analysis: &apost3dview_build::Analysis) {
         let key = crate::symmetry::geometry_key(&self.structures[active].molecule);
-        let chosen = self.build.symmetry_choice.filter(|(k, _)| *k == key).map(|(_, i)| i);
-        let current = analysis.group_within(apost3dview_build::PROGRAM_TOLERANCE).label.clone();
-        ui.label(RichText::new("Groups it is close to, with how far atoms would move. Point at one to see its elements, click to choose it.").small().weak());
+        let current = analysis.group_within(apost3dview_build::PROGRAM_TOLERANCE);
+        let higher: Vec<usize> = analysis.above(current).into_iter().take(6).filter_map(|c| analysis.candidates.iter().position(|x| std::ptr::eq(x, c))).collect();
+        // Symmetrize to the group chosen below, else to the one the title
+        // names, else to the highest listed: one click for the usual case.
+        let chosen = self.build.symmetry_choice.filter(|(k, _)| *k == key).map(|(_, i)| i).filter(|i| higher.contains(i));
+        let named = analysis.highest_above(current, crate::symmetry::NEARBY_TOLERANCE).and_then(|c| analysis.candidates.iter().position(|x| std::ptr::eq(x, c)));
+        let target = chosen.or(named).or(higher.first().copied());
+        ui.horizontal(|ui| {
+            if let Some(candidate) = target.and_then(|i| analysis.candidates.get(i)) {
+                let moved = self.length_text(candidate.displacement);
+                if ui
+                    .button(format!("Symmetrize to {}", candidate.label))
+                    .on_hover_text(format!("Moves the atoms (up to {moved}) so this group is exact, to about 1e-6 \u{c5}, keeping the center and the orientation. Another group: click it below."))
+                    .clicked()
+                {
+                    let candidate = candidate.clone();
+                    self.symmetrize_to(&candidate);
+                    self.build.symmetry_choice = None;
+                }
+            }
+            if ui
+                .button("Standard orientation")
+                .on_hover_text("Moves the coordinates: the center of nuclear charge at the origin, the main axis of the structure's symmetry (within 0.01 \u{c5}) along z, as Gaussian does. The view turns with the molecule, so the picture stays.")
+                .clicked()
+            {
+                self.standard_orientation();
+            }
+        });
+        if higher.is_empty() {
+            ui.label(RichText::new("No higher symmetry within 0.3 \u{c5}.").small().weak());
+            return;
+        }
+        ui.label(RichText::new("Higher groups it is close to (point at one to see it, click to choose):").small().weak());
         let mut choose = None;
         egui::Grid::new("symmetry_candidates").num_columns(2).spacing([10.0, 2.0]).show(ui, |ui| {
-            for (index, candidate) in analysis.candidates.iter().enumerate().take(14) {
+            for &index in &higher {
+                let candidate = &analysis.candidates[index];
                 let response = ui.selectable_label(chosen == Some(index), &candidate.label).on_hover_text(candidate.describe());
                 if response.hovered() {
                     self.build.symmetry_hover = Some(index);
@@ -186,38 +239,12 @@ impl App {
                 if response.clicked() {
                     choose = Some(index);
                 }
-                let note = if candidate.displacement <= apost3dview_build::PROGRAM_TOLERANCE {
-                    if candidate.label == current { "as it is".to_string() } else { "as it is (a lower group)".to_string() }
-                } else {
-                    format!("atoms move up to {}", self.length_text(candidate.displacement))
-                };
-                ui.label(RichText::new(note).small());
+                ui.label(RichText::new(format!("atoms move up to {}", self.length_text(candidate.displacement))).small());
                 ui.end_row();
             }
         });
         if let Some(index) = choose {
             self.build.symmetry_choice = if chosen == Some(index) { None } else { Some((key, index)) };
-        }
-        let chosen = self.build.symmetry_choice.filter(|(k, _)| *k == key).map(|(_, i)| i);
-        if ui
-            .button("Standard orientation")
-            .on_hover_text("Moves the coordinates: the center of nuclear charge at the origin, the main axis of the structure's symmetry (within 0.01 \u{c5}) along z, as Gaussian does. The view turns with the molecule, so the picture stays.")
-            .clicked()
-        {
-            self.standard_orientation();
-        }
-        if let Some(candidate) = chosen.and_then(|i| analysis.candidates.get(i)) {
-            let moves = candidate.displacement > apost3dview_build::PROGRAM_TOLERANCE;
-            if ui
-                .add_enabled(moves, egui::Button::new(format!("Symmetrize to {}", candidate.label)))
-                .on_hover_text("Moves the atoms so this group is exact (to about 1e-6 \u{c5}), keeping the center and the orientation")
-                .on_disabled_hover_text("The structure already has this group.")
-                .clicked()
-            {
-                let candidate = candidate.clone();
-                self.symmetrize_to(&candidate);
-                self.build.symmetry_choice = None;
-            }
         }
     }
 

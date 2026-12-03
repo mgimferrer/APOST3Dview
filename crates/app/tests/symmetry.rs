@@ -7,7 +7,7 @@ mod common;
 use std::path::PathBuf;
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 use apost3dview::App;
 use common::{app_with, example, repo_dir, scratch_dir};
@@ -17,6 +17,15 @@ type Ui = Harness<'static, App>;
 fn click(harness: &mut Ui, label: &str) {
     harness.query_all_by_label(label).next().unwrap_or_else(|| panic!("no \"{label}\" to click")).click_accesskit();
     harness.run_steps(3);
+}
+
+/// Opens the Build window's Symmetry section (folded at first; its title
+/// says the group, and the one the structure is close to).
+fn open_symmetry(harness: &mut Ui) -> String {
+    let title = harness.query_all_by_label_contains("Symmetry: ").next().expect("the Symmetry section").accesskit_node().label().unwrap_or_default().to_string();
+    harness.query_all_by_label_contains("Symmetry: ").next().unwrap().click_accesskit();
+    harness.run_steps(3);
+    title
 }
 
 /// Ammonia with its hydrogens pulled a little off C3v (up to ~0.02 Å).
@@ -48,7 +57,10 @@ fn symmetrize_makes_the_group_exact_in_a_copy() {
     let mut harness = app_with(vec![distorted_ammonia()]);
     let before = harness.state().atom_positions();
     click(&mut harness, "Build");
-    harness.query_by_label("Symmetry").expect("the section is there");
+    let title = open_symmetry(&mut harness);
+    assert!(title.starts_with("Symmetry: C1, close to C3v ("), "{title}");
+    // Ready for that group, in one click.
+    harness.query_by_label("Symmetrize to C3v").expect("Symmetrize offered");
     let plain = harness.render().expect("render");
     // Choosing C3v draws its axis and planes over the view.
     click(&mut harness, "C3v");
@@ -60,6 +72,8 @@ fn symmetrize_makes_the_group_exact_in_a_copy() {
     assert_eq!(harness.state().structure_labels(), vec!["ammonia.xyz".to_string(), "ammonia (edited)".to_string()]);
     assert!(harness.query_all_by_label("C3v").next().is_some(), "the copy is C3v");
     assert!(harness.query_by_label_contains("(C3v within").is_none(), "no longer close: exact");
+    assert!(harness.query_by_label("Symmetry: C3v").is_some(), "the title says so");
+    assert!(harness.query_by_label_contains("No higher symmetry").is_some(), "nothing higher to offer");
     // Atoms moved by about the distortion, not more.
     let after = harness.state().atom_positions();
     let moved = before.iter().zip(&after).map(|(a, b)| (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f32>().sqrt()).fold(0.0, f32::max);
@@ -82,6 +96,7 @@ fn symmetry_elements_are_drawn_only_in_build_mode() {
     let mut harness = app_with(vec![distorted_ammonia()]);
     let closed = view_pixels(&mut harness);
     click(&mut harness, "Build");
+    open_symmetry(&mut harness);
     click(&mut harness, "C3v");
     assert_ne!(view_pixels(&mut harness), closed, "the elements are drawn while Build is open");
     click(&mut harness, "Build");
@@ -93,6 +108,7 @@ fn standard_orientation_moves_the_coordinates_not_the_picture() {
     let mut harness = app_with(vec![example("CH3F-GEOS").join("CH3F-GEOS.fchk")]);
     let picture = harness.state_mut().render_image(320, 240).unwrap();
     click(&mut harness, "Build");
+    open_symmetry(&mut harness);
     let screen = harness.state().atom_screen_positions(320.0, 240.0);
     click(&mut harness, "Standard orientation");
     // Every atom where it was on screen.
