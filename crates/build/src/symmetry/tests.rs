@@ -332,3 +332,31 @@ fn write_known_molecules() {
 
 
 
+
+#[test]
+fn every_group_found_is_listed_closest_first() {
+    // The full list: each group once, sorted by the largest move, with every
+    // offered group in it; the RMS move never above the largest.
+    for (name, m, _) in [("benzene", shaken(&benzene(), 0.02), ""), ("ammonia", ammonia(), ""), ("methane", shaken(&methane(), 0.01), "")] {
+        let (z, p) = split(&m);
+        let analysis = analyze(&z, &p);
+        assert!(analysis.all.len() >= analysis.candidates.len(), "{name}");
+        assert!(analysis.all.windows(2).all(|w| w[0].displacement <= w[1].displacement), "{name}");
+        for c in &analysis.candidates {
+            assert!(analysis.all.iter().any(|a| a.label == c.label && (a.displacement - c.displacement).abs() < 1e-12), "{name}: {} missing", c.label);
+        }
+        for c in &analysis.all {
+            assert!(c.rms <= c.displacement + 1e-9, "{name} {}: rms {} > {}", c.label, c.rms, c.displacement);
+            let moved: Vec<f64> = c.symmetrized().iter().zip(&p).map(|(a, b)| f64::from(a.distance(*b))).collect();
+            let rms = (moved.iter().map(|d| d * d).sum::<f64>() / moved.len() as f64).sqrt();
+            assert!((rms - c.rms).abs() < 1e-6, "{name} {}", c.label);
+        }
+    }
+    // Benzene's subgroups are all there (only D6h is offered).
+    let (z, p) = split(&benzene());
+    let analysis = analyze(&z, &p);
+    let names: std::collections::HashSet<&str> = analysis.all.iter().map(|c| c.label.as_str()).collect();
+    for g in ["D6h", "D3h", "D2h", "C6v", "C2v", "Cs", "Ci", "C2", "C1"] {
+        assert!(names.contains(g), "benzene: {g} not in {names:?}");
+    }
+}

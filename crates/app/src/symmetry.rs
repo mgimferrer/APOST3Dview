@@ -2,13 +2,15 @@
 //! structure's geometry changes (`apost3dview_build::analyze`: ~10 ms for
 //! 100 atoms; cubic and icosahedral molecules up to a second, once), shown in
 //! the Molecule window for everyone, and offered in the Build window to
-//! symmetrize, with the chosen group's elements drawn in the view.
+//! symmetrize: the Symmetrize list previews a group in the view (the atoms
+//! drawn where they would go, the structure untouched) until Apply.
 
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use apost3dview_build::{Analysis, Candidate, Element, PROGRAM_TOLERANCE};
-use apost3dview_core::Molecule;
+use apost3dview_core::{element_data, Molecule};
+use glam::Vec3;
 use egui::{Color32, Pos2, Stroke};
 
 use crate::app::App;
@@ -21,6 +23,42 @@ const MOST_PLANES_DRAWN: usize = 4;
 
 /// The symmetry Standard orientation follows: the highest group this close.
 pub(crate) const ORIENTATION_TOLERANCE: f64 = 0.01;
+
+/// In the preview, atoms moving at least this are outlined where they are
+/// now, and those moving at least `MARKED_MOVE` marked with a line to where
+/// they go.
+const OUTLINED_MOVE: f64 = 0.001;
+const MARKED_MOVE: f64 = 0.05;
+
+/// The Symmetrize list, open for one structure as long as its geometry is
+/// the one it was opened for (an edit, another structure, closing Build or
+/// folding the list away closes it). The previewed group is only drawn:
+/// the structure moves at Apply.
+pub(crate) struct SymmetrizeList {
+    pub(crate) structure: usize,
+    pub(crate) key: u64,
+    /// Every group found, not just the offered ones.
+    pub(crate) all: bool,
+    pub(crate) previewed: Option<Candidate>,
+    /// Drawn in the window this frame (not drawn: folded away, so closed).
+    pub(crate) shown: bool,
+    /// Just opened: the window scrolls to show it whole.
+    pub(crate) scroll: bool,
+}
+
+/// Whether two candidates are the same row of a list.
+pub(crate) fn same_candidate(a: &Candidate, b: &Candidate) -> bool {
+    a.label == b.label && a.displacement.to_bits() == b.displacement.to_bits() && a.rms.to_bits() == b.rms.to_bits()
+}
+
+/// The rows of the Symmetrize list, closest first: the offered groups, or
+/// every group found (C1, which moves nothing, left out).
+pub(crate) fn symmetrize_rows(analysis: &Analysis, all: bool) -> Vec<&Candidate> {
+    let mut rows: Vec<&Candidate> = if all { analysis.all.iter().collect() } else { analysis.candidates.iter().collect() };
+    rows.retain(|c| c.label != "C1");
+    rows.sort_by(|a, b| a.displacement.total_cmp(&b.displacement).then(b.order.cmp(&a.order)));
+    rows
+}
 
 /// A structure's point group: the analysis, and the geometry it was made
 /// for.
@@ -94,6 +132,124 @@ impl App {
         }) {
             let moved = self.length_text(moved);
             self.show_status(format!("Symmetrized to {label}: atoms moved up to {moved}"));
+        }
+    }
+
+    /// Opens the Symmetrize list for structure `active`, previewing the
+    /// higher group the structure is close to (the one its title names), if
+    /// any.
+    pub(crate) fn open_symmetrize(&mut self, active: usize, analysis: &Analysis) {
+        let current = analysis.group_within(PROGRAM_TOLERANCE);
+        let previewed = analysis.highest_above(current, NEARBY_TOLERANCE).or_else(|| analysis.above(current).into_iter().min_by(|a, b| a.displacement.total_cmp(&b.displacement))).cloned();
+        let key = geometry_key(&self.structures[active].molecule);
+        self.build.symmetrize = Some(SymmetrizeList { structure: active, key, all: false, previewed, shown: true, scroll: true });
+        self.geometry_moved();
+    }
+
+    /// Shows `candidate` in the view (or the structure as it is).
+    pub(crate) fn preview_symmetry(&mut self, candidate: Option<Candidate>) {
+        if let Some(list) = &mut self.build.symmetrize {
+            list.previewed = candidate;
+            self.geometry_moved();
+        }
+    }
+
+    /// Closes the Symmetrize list: the structure is drawn as it is.
+    pub(crate) fn close_symmetrize(&mut self) {
+        if self.build.symmetrize.take().is_some() {
+            self.build.symmetry_hover = None;
+            self.geometry_moved();
+        }
+    }
+
+    /// Symmetrizes to the previewed group (an edit) and closes the list.
+    pub(crate) fn apply_symmetrize(&mut self) {
+        let Some(candidate) = self.build.symmetrize.as_ref().and_then(|l| l.previewed.clone()) else { return };
+        self.close_symmetrize();
+        self.symmetrize_to(&candidate);
+    }
+
+    /// Each frame: closes the list when it no longer belongs to what is
+    /// shown.
+    pub(crate) fn check_symmetrize(&mut self) {
+        let building = self.building();
+        let Some(list) = &mut self.build.symmetrize else { return };
+        let shown = std::mem::replace(&mut list.shown, false);
+        let current = self.active_structure == Some(list.structure)
+            && self.structures.get(list.structure).is_some_and(|s| geometry_key(&s.molecule) == list.key);
+        if !(shown && building && current) {
+            self.close_symmetrize();
+        }
+    }
+
+    /// The positions drawn for structure `index`: the previewed group's
+    /// while the Symmetrize list shows one.
+    pub(crate) fn previewed_positions(&self, index: usize) -> Option<&[Vec3]> {
+        let list = self.build.symmetrize.as_ref().filter(|l| l.structure == index)?;
+        let structure = self.structures.get(index)?;
+        let positions = list.previewed.as_ref()?.symmetrized();
+        (positions.len() == structure.molecule.positions.len() && geometry_key(&structure.molecule) == list.key).then_some(positions)
+    }
+
+    /// Structure `index`'s molecule as drawn: with the previewed positions,
+    /// if any.
+    pub(crate) fn drawn_molecule(&self, index: usize) -> Option<std::borrow::Cow<'_, Molecule>> {
+        let structure = self.structures.get(index)?;
+        Some(match self.previewed_positions(index) {
+            Some(positions) => {
+                let mut molecule = structure.molecule.clone();
+                molecule.positions = positions.to_vec();
+                std::borrow::Cow::Owned(molecule)
+            }
+            None => std::borrow::Cow::Borrowed(&structure.molecule),
+        })
+    }
+
+    /// The atom that moves most in the preview, and how far.
+    fn largest_preview_move(&self) -> Option<(usize, f64)> {
+        let index = self.active_structure?;
+        let new = self.previewed_positions(index)?;
+        let old = &self.structures[index].molecule.positions;
+        new.iter().zip(old).map(|(a, b)| f64::from(a.distance(*b))).enumerate().max_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
+    /// The status bar's text while a group is previewed.
+    pub(crate) fn symmetrize_status(&self) -> Option<String> {
+        let list = self.build.symmetrize.as_ref()?;
+        let Some(candidate) = &list.previewed else {
+            return Some("Symmetrize: click a group to see the structure with it. Esc: cancel".to_string());
+        };
+        let (atom, moved) = self.largest_preview_move()?;
+        let name = crate::names::atom_name(&self.structures[list.structure].molecule.atomic_numbers, atom);
+        let most = if moved <= PROGRAM_TOLERANCE { "the atoms stay where they are".to_string() } else { format!("{name} moves most, {}", self.length_text(moved)) };
+        Some(format!("Preview of {}: {most}. Apply keeps it, Esc cancels", candidate.label))
+    }
+
+    /// The preview over the view: atoms that move outlined where they are
+    /// now, those moving visibly with a line to where they go.
+    pub(crate) fn paint_symmetrize_preview(&self, painter: &egui::Painter, rect: egui::Rect) {
+        let Some(index) = self.active_structure else { return };
+        let Some(new) = self.previewed_positions(index) else { return };
+        let structure = &self.structures[index];
+        let aspect = if rect.height() > 0.0 { rect.width() / rect.height() } else { 1.0 };
+        let screen = |p: Vec3| crate::util::project_to_screen(&self.camera, aspect, rect, p);
+        let (right, _) = self.camera.screen_basis();
+        let blue = crate::windows::build::BUILD_BLUE;
+        for (i, (old, new)) in structure.molecule.positions.iter().zip(new).enumerate() {
+            let moved = f64::from(old.distance(*new));
+            if moved < OUTLINED_MOVE || structure.hidden_atoms.contains(&i) {
+                continue;
+            }
+            let r = element_data(structure.molecule.atomic_numbers[i]).vdw_radius * self.material.atom_scale;
+            let (Some(c), Some(e), Some(to)) = (screen(*old), screen(*old + right * r), screen(*new)) else { continue };
+            let radius = (e.x - c.x).abs().max(3.0);
+            if moved >= MARKED_MOVE {
+                painter.circle_stroke(c, radius, Stroke::new(2.0, blue));
+                painter.line_segment([c, to], Stroke::new(2.0, blue));
+                painter.circle_filled(to, 2.5, blue);
+            } else {
+                painter.circle_stroke(c, radius, Stroke::new(1.2, blue.gamma_multiply(0.7)));
+            }
         }
     }
 

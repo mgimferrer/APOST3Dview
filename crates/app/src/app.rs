@@ -317,6 +317,7 @@ impl App {
     pub(crate) fn rebuild_geometry(&self) {
         let Some(active) = self.active_structure else { return };
         let Some(structure) = self.structures.get(active) else { return };
+        let Some(molecule) = self.drawn_molecule(active) else { return };
         let bond_scales = self.bond_scales(structure);
         let sizes = self.drawn_sizes_with(structure, bond_scales.as_deref());
         let hidden_bonds = structure.drawn_hidden_bonds();
@@ -324,7 +325,7 @@ impl App {
         self.with_resources(|resources| {
             resources.update_geometry(
                 &self.render_state.device,
-                &structure.molecule,
+                &molecule,
                 &structure.hidden_atoms,
                 &hidden_bonds,
                 &structure.bond_styles,
@@ -344,15 +345,17 @@ impl App {
     pub(crate) fn rebuild_highlights(&self) {
         let Some(active) = self.active_structure else { return };
         let Some(structure) = self.structures.get(active) else { return };
+        let Some(molecule) = self.drawn_molecule(active) else { return };
         let sizes = self.drawn_sizes(structure);
-        self.with_resources(|resources| resources.update_highlights(&self.render_state.device, &structure.molecule, &structure.selected_atoms, &structure.selected_bonds, &sizes));
+        self.with_resources(|resources| resources.update_highlights(&self.render_state.device, &molecule, &structure.selected_atoms, &structure.selected_bonds, &sizes));
     }
 
     pub(crate) fn rebuild_measurements(&self) {
         let Some(active) = self.active_structure else { return };
         let Some(structure) = self.structures.get(active) else { return };
+        let Some(molecule) = self.drawn_molecule(active) else { return };
         let segments: Vec<(usize, usize)> = structure.measurements.iter().flat_map(|m| m.kind.segments()).collect();
-        self.with_resources(|resources| resources.update_measurements(&self.render_state.device, &structure.molecule, &segments, self.measurement_style.line_color));
+        self.with_resources(|resources| resources.update_measurements(&self.render_state.device, &molecule, &segments, self.measurement_style.line_color));
     }
 
     pub(crate) fn show_warning(&mut self, message: impl Into<String>) {
@@ -566,6 +569,9 @@ impl App {
                     if let Some(drag) = self.build.drag.as_ref().filter(|d| !d.text.is_empty()) {
                         ui.separator();
                         ui.label(RichText::new(&drag.text).strong());
+                    } else if let Some(text) = self.symmetrize_status().filter(|_| building) {
+                        ui.separator();
+                        ui.label(RichText::new(text).strong());
                     } else if let Some(plan) = self.build.add.plan.as_ref().filter(|p| building && !p.text.is_empty()) {
                         ui.separator();
                         ui.label(RichText::new(&plan.text).strong());

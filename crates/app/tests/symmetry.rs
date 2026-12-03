@@ -1,6 +1,6 @@
 //! Point groups: shown in the Molecule window for everyone; in the Build
-//! window the groups a structure is close to, their elements drawn in the
-//! view, and Symmetrize as an edit.
+//! window the Symmetrize list (the groups a structure is close to, one
+//! previewed in the view with its elements) and Apply as an edit.
 
 mod common;
 
@@ -53,24 +53,40 @@ fn the_point_group_shows_in_the_molecule_window() {
 }
 
 #[test]
-fn symmetrize_makes_the_group_exact_in_a_copy() {
+fn symmetrize_previews_a_group_and_applies_it_in_a_copy() {
     let mut harness = app_with(vec![distorted_ammonia()]);
     let before = harness.state().atom_positions();
     click(&mut harness, "Build");
     let title = open_symmetry(&mut harness);
     assert!(title.starts_with("Symmetry: C1, close to C3v ("), "{title}");
-    // Ready for that group, in one click.
-    harness.query_by_label("Symmetrize to C3v").expect("Symmetrize offered");
-    let plain = harness.render().expect("render");
-    // Choosing C3v draws its axis and planes over the view.
+    let plain = view_pixels(&mut harness);
+    // Symmetrize... lists the groups and previews the one the title names:
+    // the view shows it, the structure doesn't move.
+    click(&mut harness, "Symmetrize...");
+    harness.query_by_label("Apply C3v").expect("C3v previewed");
+    harness.query_by_label("Largest move").expect("the moves are listed");
+    harness.query_by_label_contains("Preview of C3v: H").expect("the status bar names the atom moving most");
+    let previewed = view_pixels(&mut harness);
+    assert_ne!(previewed, plain, "the preview is drawn");
+    assert_eq!(harness.state().atom_positions(), before, "nothing moved yet");
+    assert_eq!(harness.state().structure_labels(), vec!["ammonia.xyz".to_string()], "no copy yet");
+    // Esc cancels: the view as before.
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(3);
+    assert!(harness.query_by_label("Apply C3v").is_none(), "the list is closed");
+    assert_eq!(view_pixels(&mut harness), plain, "the view as before");
+    // Every group found, closest first; clicking one previews it.
+    click(&mut harness, "Symmetrize...");
+    click(&mut harness, "Show all groups");
+    for group in ["C3v", "Cs", "C3"] {
+        assert!(harness.query_all_by_label(group).next().is_some(), "{group} listed");
+    }
+    click(&mut harness, "Cs");
+    harness.query_by_label("Apply Cs").expect("Cs previewed");
     click(&mut harness, "C3v");
-    harness.remove_cursor();
-    harness.run_steps(2);
-    let chosen = harness.render().expect("render");
-    assert_ne!(plain.as_raw(), chosen.as_raw(), "the elements are drawn");
-    click(&mut harness, "Symmetrize to C3v");
+    click(&mut harness, "Apply C3v");
     assert_eq!(harness.state().structure_labels(), vec!["ammonia.xyz".to_string(), "ammonia (edited)".to_string()]);
-    assert!(harness.query_all_by_label("C3v").next().is_some(), "the copy is C3v");
+    assert!(harness.query_by_label("Apply C3v").is_none(), "the list closes");
     assert!(harness.query_by_label_contains("(C3v within").is_none(), "no longer close: exact");
     assert!(harness.query_by_label("Symmetry: C3v").is_some(), "the title says so");
     assert!(harness.query_by_label_contains("No higher symmetry").is_some(), "nothing higher to offer");
@@ -97,10 +113,11 @@ fn symmetry_elements_are_drawn_only_in_build_mode() {
     let closed = view_pixels(&mut harness);
     click(&mut harness, "Build");
     open_symmetry(&mut harness);
-    click(&mut harness, "C3v");
-    assert_ne!(view_pixels(&mut harness), closed, "the elements are drawn while Build is open");
+    click(&mut harness, "Symmetrize...");
+    assert_ne!(view_pixels(&mut harness), closed, "the preview and the elements are drawn while Build is open");
     click(&mut harness, "Build");
-    assert_eq!(view_pixels(&mut harness), closed, "Build closed: the view as before");
+    assert_eq!(view_pixels(&mut harness), closed, "Build closed: the list closes, the view as before");
+    assert_eq!(harness.state().structure_labels(), vec!["ammonia.xyz".to_string()]);
 }
 
 #[test]

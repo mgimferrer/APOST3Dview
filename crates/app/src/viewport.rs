@@ -185,8 +185,11 @@ impl App {
         }
 
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) && !atom_dragging {
-            // In the Build window, Esc first puts back Select.
-            if self.building() && self.build.add.tool != crate::build_add::Tool::Select {
+            // In the Build window, Esc first closes the Symmetrize list,
+            // then puts back Select.
+            if self.build.symmetrize.is_some() {
+                self.close_symmetrize();
+            } else if self.building() && self.build.add.tool != crate::build_add::Tool::Select {
                 self.pick_tool(crate::build_add::Tool::Select);
             } else {
                 self.clear_selection();
@@ -351,9 +354,9 @@ impl App {
         if self.building()
             && let Some(analysis) = self.active_structure.and_then(|i| self.symmetry(i))
         {
-            let key = crate::symmetry::geometry_key(&self.structures[self.active_structure.unwrap()].molecule);
-            let shown = self.build.symmetry_hover.or(self.build.symmetry_choice.filter(|(k, _)| *k == key).map(|(_, i)| i));
-            if let Some(candidate) = shown.and_then(|i| analysis.candidates.get(i)) {
+            self.paint_symmetrize_preview(ui.painter(), rect);
+            let previewed = self.build.symmetrize.as_ref().and_then(|l| l.previewed.as_ref());
+            if let Some(candidate) = self.build.symmetry_hover.as_ref().or(previewed) {
                 self.paint_symmetry_elements(ui.painter(), rect, analysis.center, candidate);
             }
         }

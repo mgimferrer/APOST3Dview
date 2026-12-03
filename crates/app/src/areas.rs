@@ -91,6 +91,7 @@ impl App {
         self.update_figure_preview(ctx);
         self.handle_build_keys(ctx);
         self.update_symmetry();
+        self.check_symmetrize();
         // Dragging atoms exists only in Build mode: closing Build turns the
         // switch off, so it starts off whenever Build opens again.
         if !self.building() {

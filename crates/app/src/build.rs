@@ -44,11 +44,10 @@ pub(crate) struct BuildArea {
     pub(crate) drag_moves: DragMoves,
     /// The drag under way, if any.
     pub(crate) drag: Option<AtomDrag>,
-    /// The group chosen in the Symmetry list (index into the candidates
-    /// of the geometry with this key), and the one under the pointer: their
-    /// elements are drawn in the view.
-    pub(crate) symmetry_choice: Option<(u64, usize)>,
-    pub(crate) symmetry_hover: Option<usize>,
+    /// The Symmetrize list, while it is open, with the group previewed.
+    pub(crate) symmetrize: Option<crate::symmetry::SymmetrizeList>,
+    /// The group under the pointer in that list: its elements are drawn.
+    pub(crate) symmetry_hover: Option<apost3dview_build::Candidate>,
     /// How Clean works.
     pub(crate) clean: CleanSettings,
     /// The Add section: what clicks add, and what a click would do.

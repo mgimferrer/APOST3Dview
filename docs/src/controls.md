@@ -45,6 +45,8 @@ Only while the [Build window](building.md) is open. Closing it gives every key a
 | Bond two selected atoms | <kbd>B</kbd>, or **Bond (B)** |
 | Join two selected atoms (or the atoms of two selected hydrogens) | <kbd>J</kbd>, or **Join (J)** |
 | Set a value by dragging | The slider under the value field (one undo step per drag) |
+| See the structure with a point group | **Symmetrize...** in the Symmetry section, then click the group (pointing at one draws its axes and planes) |
+| Keep it, or leave it | **Apply**, or **Cancel** / <kbd>Esc</kbd> |
 
 With **Drag atoms (D)** on:
 

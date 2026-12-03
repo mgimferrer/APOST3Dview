@@ -186,33 +186,25 @@ impl App {
             }
         });
         header.header_response.on_hover_text(
-            "The point group as a quantum chemistry program finds it (atoms within 0.0001 \u{c5} of where it puts them), and the higher group the structure is close to, if any. Open it to see every higher group within 0.3 \u{c5}, their elements in the view, and to symmetrize.",
+            "The point group as a quantum chemistry program finds it (atoms within 0.0001 \u{c5} of where it puts them), and the higher group the structure is close to, if any. Open it to symmetrize: the groups within 0.3 \u{c5}, closest first, each previewed in the view before it is applied.",
         );
     }
 
-    /// The higher groups the structure is close to (each with its largest
-    /// atom move), Symmetrize and Standard orientation. The group under the
-    /// pointer, or the one chosen, has its elements drawn in the view.
+    /// Symmetrize... (the list of groups, closest first, one previewed in
+    /// the view, Apply) and Standard orientation.
     fn show_symmetry_choices(&mut self, ui: &mut egui::Ui, active: usize, analysis: &apost3dview_build::Analysis) {
         let key = crate::symmetry::geometry_key(&self.structures[active].molecule);
-        let current = analysis.group_within(apost3dview_build::PROGRAM_TOLERANCE);
-        let higher: Vec<usize> = analysis.above(current).into_iter().take(6).filter_map(|c| analysis.candidates.iter().position(|x| std::ptr::eq(x, c))).collect();
-        // Symmetrize to the group chosen below, else to the one the title
-        // names, else to the highest listed: one click for the usual case.
-        let chosen = self.build.symmetry_choice.filter(|(k, _)| *k == key).map(|(_, i)| i).filter(|i| higher.contains(i));
-        let named = analysis.highest_above(current, crate::symmetry::NEARBY_TOLERANCE).and_then(|c| analysis.candidates.iter().position(|x| std::ptr::eq(x, c)));
-        let target = chosen.or(named).or(higher.first().copied());
+        let open = self.build.symmetrize.as_ref().is_some_and(|l| l.structure == active && l.key == key);
         ui.horizontal(|ui| {
-            if let Some(candidate) = target.and_then(|i| analysis.candidates.get(i)) {
-                let moved = self.length_text(candidate.displacement);
-                if ui
-                    .button(format!("Symmetrize to {}", candidate.label))
-                    .on_hover_text(format!("Moves the atoms (up to {moved}) so this group is exact, to about 1e-6 \u{c5}, keeping the center and the orientation. Another group: click it below."))
-                    .clicked()
-                {
-                    let candidate = candidate.clone();
-                    self.symmetrize_to(&candidate);
-                    self.build.symmetry_choice = None;
+            if ui
+                .add(egui::Button::new("Symmetrize...").selected(open))
+                .on_hover_text("Lists the point groups the structure is close to, closest first, with how far its atoms would move. Click one to see the structure with it in the view, then Apply.")
+                .clicked()
+            {
+                if open {
+                    self.close_symmetrize();
+                } else {
+                    self.open_symmetrize(active, analysis);
                 }
             }
             if ui
@@ -223,28 +215,84 @@ impl App {
                 self.standard_orientation();
             }
         });
-        if higher.is_empty() {
-            ui.label(RichText::new("No higher symmetry within 0.3 \u{c5}.").small().weak());
-            return;
+        if open {
+            self.show_symmetrize_list(ui, analysis);
+        } else {
+            let current = analysis.group_within(apost3dview_build::PROGRAM_TOLERANCE);
+            if analysis.above(current).is_empty() {
+                ui.label(RichText::new("No higher symmetry within 0.3 \u{c5}.").small().weak());
+            }
         }
-        ui.label(RichText::new("Higher groups it is close to (point at one to see it, click to choose):").small().weak());
-        let mut choose = None;
-        egui::Grid::new("symmetry_candidates").num_columns(2).spacing([10.0, 2.0]).show(ui, |ui| {
-            for &index in &higher {
-                let candidate = &analysis.candidates[index];
-                let response = ui.selectable_label(chosen == Some(index), &candidate.label).on_hover_text(candidate.describe());
-                if response.hovered() {
-                    self.build.symmetry_hover = Some(index);
-                }
-                if response.clicked() {
-                    choose = Some(index);
-                }
-                ui.label(RichText::new(format!("atoms move up to {}", self.length_text(candidate.displacement))).small());
+    }
+
+    /// The Symmetrize list: every group with the largest and the RMS move
+    /// of the atoms, closest first; the one clicked is previewed (the
+    /// structure drawn with it, its elements shown), Apply makes it an edit.
+    fn show_symmetrize_list(&mut self, ui: &mut egui::Ui, analysis: &apost3dview_build::Analysis) {
+        let Some(list) = self.build.symmetrize.as_mut() else { return };
+        list.shown = true;
+        let mut all = list.all;
+        let previewed = list.previewed.clone();
+        if ui
+            .checkbox(&mut all, "Show all groups")
+            .on_hover_text("Every group found within 0.3 \u{c5}: also the lower groups and other orientations of a group, which the short list leaves out when a higher group needs about the same move")
+            .changed()
+            && let Some(list) = self.build.symmetrize.as_mut()
+        {
+            list.all = all;
+        }
+        let rows = crate::symmetry::symmetrize_rows(analysis, all);
+        if rows.is_empty() {
+            ui.label(RichText::new("No group within 0.3 \u{c5} besides C1.").small().weak());
+        }
+        let mut chosen = None;
+        let mut hovered = None;
+        egui::ScrollArea::vertical().id_salt("symmetrize_list").max_height(220.0).show(ui, |ui| {
+            egui::Grid::new("symmetrize_rows").num_columns(3).spacing([14.0, 2.0]).striped(true).show(ui, |ui| {
+                ui.label(RichText::new("Group").small().weak());
+                ui.label(RichText::new("Largest move").small().weak());
+                ui.label(RichText::new("RMS move").small().weak());
                 ui.end_row();
+                for candidate in &rows {
+                    let selected = previewed.as_ref().is_some_and(|p| crate::symmetry::same_candidate(p, candidate));
+                    let response = ui.selectable_label(selected, &candidate.label).on_hover_text(candidate.describe());
+                    if response.hovered() {
+                        hovered = Some((*candidate).clone());
+                    }
+                    if response.clicked() {
+                        chosen = Some((*candidate).clone());
+                    }
+                    ui.label(self.length_text(candidate.displacement));
+                    ui.label(self.length_text(candidate.rms));
+                    ui.end_row();
+                }
+            });
+        });
+        self.build.symmetry_hover = hovered;
+        if let Some(candidate) = chosen {
+            self.preview_symmetry(Some(candidate));
+        }
+        ui.horizontal(|ui| {
+            let apply = match &previewed {
+                Some(c) => format!("Apply {}", c.label),
+                None => "Apply".to_string(),
+            };
+            if ui
+                .add_enabled(previewed.is_some(), egui::Button::new(apply))
+                .on_hover_text("Moves the atoms as shown so the group is exact, to about 1e-6 \u{c5}, keeping the center and the orientation (an edit: it can be undone)")
+                .clicked()
+            {
+                self.apply_symmetrize();
+            }
+            if ui.button("Cancel").on_hover_text("Esc").clicked() {
+                self.close_symmetrize();
             }
         });
-        if let Some(index) = choose {
-            self.build.symmetry_choice = if chosen == Some(index) { None } else { Some((key, index)) };
+        // Opened at the bottom of the window: brought into sight.
+        if let Some(list) = self.build.symmetrize.as_mut()
+            && std::mem::take(&mut list.scroll)
+        {
+            ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
         }
     }
 

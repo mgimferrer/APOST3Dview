@@ -54,6 +54,8 @@ pub struct Candidate {
     pub order: usize,
     /// The largest move of an atom that symmetrizing to it needs, angstrom.
     pub displacement: f64,
+    /// The root mean square of the atoms' moves, angstrom.
+    pub rms: f64,
     /// Its elements, for drawing (axes with their highest order, planes,
     /// the inversion).
     pub elements: Vec<Element>,
@@ -111,7 +113,11 @@ impl Candidate {
 #[derive(Debug, Clone)]
 pub struct Analysis {
     pub center: DVec3,
+    /// The groups worth offering (see `prune`), highest first.
     pub candidates: Vec<Candidate>,
+    /// Every group found within `FIND_TOLERANCE`, each once (subgroups and
+    /// other orientations of a group included), closest first.
+    pub all: Vec<Candidate>,
 }
 
 impl Analysis {
@@ -154,13 +160,15 @@ pub fn analyze(atomic_numbers: &[u32], positions: &[Vec3]) -> Analysis {
         label: "C1".into(),
         order: 1,
         displacement: 0.0,
+        rms: 0.0,
         elements: Vec::new(),
         symmetric: positions.to_vec(),
         operations: vec![DMat3::IDENTITY],
         permutations: vec![(0..n).collect()],
     }];
     if n < 2 {
-        return Analysis { center, candidates };
+        let all = candidates.clone();
+        return Analysis { center, candidates, all };
     }
     // A nearly linear molecule can still have exact finite symmetry (three
     // atoms are always in a plane): both kinds are looked for.
@@ -168,9 +176,29 @@ pub fn analyze(atomic_numbers: &[u32], positions: &[Vec3]) -> Analysis {
         candidates.extend(linear);
     }
     candidates.extend(finite_candidates(atomic_numbers, &q, center));
+    for c in &mut candidates {
+        let sum: f64 = c.symmetric.iter().zip(positions).map(|(a, b)| a.as_dvec3().distance_squared(b.as_dvec3())).sum();
+        c.rms = (sum / n as f64).sqrt();
+    }
+    let mut all = distinct(&candidates);
+    all.sort_by(|a, b| a.displacement.total_cmp(&b.displacement).then(rank(b).cmp(&rank(a))));
     prune(&mut candidates);
     candidates.sort_by(|a, b| rank(b).cmp(&rank(a)).then(a.displacement.total_cmp(&b.displacement)));
-    Analysis { center, candidates }
+    Analysis { center, candidates, all }
+}
+
+/// The candidates with each group (same name, same elements) once, the
+/// closest copy kept.
+fn distinct(candidates: &[Candidate]) -> Vec<Candidate> {
+    let mut sorted: Vec<&Candidate> = candidates.iter().collect();
+    sorted.sort_by(|a, b| a.displacement.total_cmp(&b.displacement));
+    let mut kept: Vec<Candidate> = Vec::new();
+    for a in sorted {
+        if !kept.iter().any(|b| b.label == a.label && contains(b, a) && contains(a, b)) {
+            kept.push(a.clone());
+        }
+    }
+    kept
 }
 
 // ---------------------------------------------------------------- orientation
@@ -236,6 +264,7 @@ fn linear_candidates(z: &[u32], q: &[DVec3], center: DVec3) -> Option<Vec<Candid
         label: "C∞v".into(),
         order: 0,
         displacement: moved(&on_axis),
+        rms: 0.0,
         elements: vec![Element::Axis { direction: axis, order: 0 }],
         symmetric: to_vec3(&on_axis),
         operations: Vec::new(),
@@ -249,6 +278,7 @@ fn linear_candidates(z: &[u32], q: &[DVec3], center: DVec3) -> Option<Vec<Candid
             label: "D∞h".into(),
             order: 0,
             displacement: moved(&both),
+            rms: 0.0,
             elements: vec![Element::Axis { direction: axis, order: 0 }, Element::Inversion],
             symmetric: to_vec3(&both),
             operations: Vec::new(),
@@ -364,6 +394,7 @@ fn finite_candidates(z: &[u32], q: &[DVec3], center: DVec3) -> Vec<Candidate> {
             label,
             order: group.len(),
             displacement,
+            rms: 0.0,
             elements,
             symmetric: symmetric.iter().map(|v| (*v + center).as_vec3()).collect(),
             operations: group.clone(),

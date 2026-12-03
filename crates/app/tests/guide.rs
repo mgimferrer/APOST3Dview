@@ -440,8 +440,8 @@ fn adding_atoms_and_groups() {
 
 /// "Editing a molecule", Symmetry: CH3F from its calculation (the
 /// CH3F-GEOS example) is C3v only to 0.0005 Å, so a program would see a
-/// lower group; choosing C3v in the Build window draws its axis and planes,
-/// and Symmetrize makes it exact.
+/// lower group; Symmetrize... in the Build window lists the groups and
+/// previews C3v with its axis and planes, and Apply makes it exact.
 #[test]
 fn symmetry_of_a_molecule() {
     let mut guide = open(vec![example("CH3F-GEOS").join("CH3F-GEOS.fchk")]);
@@ -452,10 +452,11 @@ fn symmetry_of_a_molecule() {
     sees(&guide, "Symmetry: C1, close to C3v (0.0005 \u{c5})");
     click(&mut guide, "Add");
     click(&mut guide, "Symmetry: C1, close to C3v (0.0005 \u{c5})");
-    sees_text(&guide, "Higher groups it is close to");
-    sees(&guide, "Symmetrize to C3v");
-    click(&mut guide, "C3v");
-    sees(&guide, "Symmetrize to C3v");
+    click(&mut guide, "Symmetrize...");
+    for label in ["Show all groups", "Largest move", "RMS move", "Apply C3v", "Cancel"] {
+        sees(&guide, label);
+    }
+    sees_text(&guide, "Preview of C3v");
     // The Molecule window folded, so the Build window shows the section whole.
     let ctx = guide.ctx.clone();
     guide.state().set_window_collapsed(&ctx, "Molecule", true);
@@ -463,7 +464,7 @@ fn symmetry_of_a_molecule() {
     guide.state_mut().pan_view(1.4, 0.0);
     settle(&mut guide);
     snap_window(&mut guide, "build-symmetry", 1400);
-    click(&mut guide, "Symmetrize to C3v");
+    click(&mut guide, "Apply C3v");
     sees_text(&guide, "Symmetrized to C3v");
     assert!(guide.query_all_by_label_contains("(C3v within").next().is_none(), "now exactly C3v");
 }
