@@ -247,20 +247,58 @@ fn standard_orientation_puts_the_main_axis_along_z() {
 }
 
 #[test]
-fn several_candidates_of_one_group_are_told_apart() {
-    // Water pulled a little off C2v: two different mirror planes give Cs.
+fn a_distorted_water_is_cs_and_close_to_c2v() {
+    // Water with one H pulled 0.02 Å out of the plane: the molecular plane
+    // stays exact (Cs), C2v needs a move.
     let mut m = water();
     m[1].1[2] += 0.02;
     let (z, p) = split(&m);
     let analysis = analyze(&z, &p);
-    let cs: Vec<&Candidate> = analysis.candidates.iter().filter(|c| c.label == "Cs").collect();
-    assert!(!cs.is_empty(), "{:?}", analysis.candidates.iter().map(|c| (c.label.clone(), c.displacement)).collect::<Vec<_>>());
-    // The molecular plane is exact (Cs at 0), C2v needs a move.
     assert_eq!(analysis.group_within(PROGRAM_TOLERANCE).label, "Cs");
     let c2v = analysis.candidates.iter().find(|c| c.label == "C2v").expect("C2v listed");
     assert!(c2v.displacement > 0.005 && c2v.displacement < 0.02);
 }
 
+fn labels(analysis: &Analysis) -> Vec<(String, f64)> {
+    analysis.candidates.iter().map(|c| (c.label.clone(), c.displacement)).collect()
+}
+
+#[test]
+fn an_exact_group_lists_nothing_below_it() {
+    // Its subgroups (benzene has 27), and other orientations of its own
+    // group needing a move (ammonia's C3v about an N-H bond), are no choices.
+    for (name, m, group) in known() {
+        let (z, p) = split(&m);
+        let analysis = analyze(&z, &p);
+        assert_eq!(analysis.candidates.len(), 1, "{name}: {:?}", labels(&analysis));
+        assert_eq!(analysis.candidates[0].label, group, "{name}");
+    }
+}
+
+#[test]
+fn noise_does_not_multiply_the_choices() {
+    // Shaken by a few hundredths of an Å, every lower group needs nearly
+    // D6h's move: D6h is the choice, with at most a couple of groups much
+    // closer, and C1.
+    for size in [0.01, 0.02, 0.03] {
+        let (z, p) = split(&shaken(&benzene(), size));
+        let analysis = analyze(&z, &p);
+        assert_eq!(analysis.candidates[0].label, "D6h", "{:?}", labels(&analysis));
+        assert!(analysis.candidates.len() <= 4, "{:?}", labels(&analysis));
+        // Each one listed needs under half the move of every higher one.
+        for (i, a) in analysis.candidates.iter().enumerate() {
+            for b in &analysis.candidates[..i] {
+                if b.order > a.order {
+                    assert!(a.displacement < b.displacement * 0.5, "{} next to {}: {:?}", a.label, b.label, labels(&analysis));
+                }
+            }
+        }
+    }
+    // A program's noise (1e-5 Å) keeps no subgroup apart.
+    let (z, p) = split(&shaken(&ferrocene(true), 1e-5));
+    let analysis = analyze(&z, &p);
+    assert_eq!(labels(&analysis).into_iter().map(|l| l.0).collect::<Vec<_>>(), vec!["D5d"]);
+}
 
 /// Writes the known molecules as .xyz into `APOST3DVIEW_SYMMETRY_XYZ` (for
 /// the comparison with pymatgen in validation/symmetry/).

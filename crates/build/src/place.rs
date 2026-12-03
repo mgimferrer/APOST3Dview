@@ -360,6 +360,51 @@ pub(crate) fn rotation_between(from: DVec3, to: DVec3) -> DQuat {
     DQuat::from_axis_angle(axis.normalize(), angle)
 }
 
+/// The turn (degrees) where `score` is least: every 10 degrees, then every
+/// degree about the best, then narrowed to 1e-6 degree (golden section), so
+/// a turn that symmetry decides comes out exact (staggered ferrocene D5d,
+/// not 0.4 degree off it). Ties keep the smallest turn.
+pub(crate) fn best_turn(score: impl Fn(f64) -> f64) -> f64 {
+    let mut best = (0.0, score(0.0));
+    for step in 1..36 {
+        let degrees = f64::from(step) * 10.0;
+        let s = score(degrees);
+        if s < best.1 - 1e-12 {
+            best = (degrees, s);
+        }
+    }
+    let coarse = best.0;
+    for step in -9..=9 {
+        let degrees = coarse + f64::from(step);
+        let s = score(degrees);
+        if s < best.1 - 1e-12 {
+            best = (degrees, s);
+        }
+    }
+    let (mut a, mut b) = (best.0 - 1.0, best.0 + 1.0);
+    let ratio = (5f64.sqrt() - 1.0) / 2.0;
+    let (mut c, mut d) = (b - ratio * (b - a), a + ratio * (b - a));
+    let (mut sc, mut sd) = (score(c), score(d));
+    while b - a > 1e-6 {
+        if sc < sd {
+            b = d;
+            d = c;
+            sd = sc;
+            c = b - ratio * (b - a);
+            sc = score(c);
+        } else {
+            a = c;
+            c = d;
+            sc = sd;
+            d = a + ratio * (b - a);
+            sd = score(d);
+        }
+    }
+    let refined = (a + b) / 2.0;
+    // A flat score (nothing near): the grid's choice, not a drift.
+    if score(refined) < best.1 - 1e-12 { refined } else { best.0 }
+}
+
 /// How crowded the placed atoms are against the rest: a soft r⁻⁶ sum.
 fn crowding(placed: &[(u32, DVec3)], rest: &[(u32, DVec3)]) -> f64 {
     let mut total = 0.0;
@@ -456,23 +501,7 @@ pub fn place(molecule: &Molecule, bonds: &[(usize, usize)], fragment: &Fragment,
                 let moving: Vec<(u32, DVec3)> = atoms.iter().enumerate().filter(|(k, _)| *k != attach.atom).map(|(k, q)| (add_z[k], *q)).collect();
                 crowding(&moving, &rest)
             };
-            let mut best = (0.0, score(0.0));
-            for step in 1..36 {
-                let degrees = f64::from(step) * 10.0;
-                let s = score(degrees);
-                if s < best.1 - 1e-12 {
-                    best = (degrees, s);
-                }
-            }
-            let coarse = best.0;
-            for step in -9..=9 {
-                let degrees = coarse + f64::from(step);
-                let s = score(degrees);
-                if s < best.1 - 1e-12 {
-                    best = (degrees, s);
-                }
-            }
-            (removed, turned(best.0), Some((host, attach.atom)))
+            (removed, turned(best_turn(score)), Some((host, attach.atom)))
         }
     };
     // Old atoms (minus a replaced one), then the new ones.

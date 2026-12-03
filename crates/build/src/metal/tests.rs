@@ -124,7 +124,8 @@ fn two_cyclopentadienyls_make_staggered_ferrocene() {
     let carbons: Vec<usize> = (1..m.atomic_numbers.len()).filter(|&i| m.atomic_numbers[i] == 6).collect();
     let centre = carbons[..5].iter().map(|&i| m.positions[i]).sum::<Vec3>() / 5.0;
     assert!((centre.length() - 1.63).abs() < 0.03, "ring centre at {}", centre.length());
-    assert_eq!(group(&m, 0.05), "D5d");
+    // Exactly: the Cp is exactly C5v about its metal, the turn found to 1e-6 degree.
+    assert_eq!(group(&m, crate::PROGRAM_TOLERANCE), "D5d");
 }
 
 #[test]
@@ -133,8 +134,7 @@ fn benzene_and_three_carbonyls_make_a_piano_stool() {
     for _ in 0..3 {
         m = add(&m, &carbonyl());
     }
-    let g = group(&m, 0.1);
-    assert!(g == "C3v" || g == "C3", "{g}");
+    assert_eq!(group(&m, crate::PROGRAM_TOLERANCE), "C3v");
 }
 
 /// Fe(CO)4 as an octahedron missing two cis corners (+z and +x).

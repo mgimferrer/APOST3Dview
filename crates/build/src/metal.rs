@@ -383,7 +383,7 @@ struct Fitted {
 
 /// `existing`: the donors there, their directions and how many corners
 /// each takes.
-fn fit_shape(shape: MetalShape, existing: &[(DVec3, usize)], view: View) -> Option<Fitted> {
+fn fit_shape(shape: MetalShape, existing: &[(DVec3, usize)], around: &[(u32, DVec3)], view: View) -> Option<Fitted> {
     let ideal = shape.corners();
     if existing.iter().map(|e| e.1).sum::<usize>() > ideal.len() {
         return None;
@@ -414,6 +414,18 @@ fn fit_shape(shape: MetalShape, existing: &[(DVec3, usize)], view: View) -> Opti
                 }
                 None => corners,
             };
+            // Then turned about the donor to where the free corners have
+            // most room from the atoms already there (the legs of a piano
+            // stool staggered against its ring: C3v). With nothing to tell
+            // the turns apart (a lone CO), the view's choice stays.
+            let free: Vec<DVec3> = (0..corners.len()).filter(|k| !slot.contains(k)).map(|k| corners[k] * 2.0).collect();
+            let room = |degrees: f64| {
+                let spin = DQuat::from_axis_angle(d, degrees.to_radians());
+                let points: Vec<(u32, DVec3)> = free.iter().map(|c| (6, spin * *c)).collect();
+                crowding(&points, around)
+            };
+            let spin = DQuat::from_axis_angle(d, crate::place::best_turn(room).to_radians());
+            let corners = corners.iter().map(|c| spin * *c).collect();
             Some(Fitted { corners, taken: slot, error: 0.0 })
         }
         _ => {
@@ -533,7 +545,8 @@ pub fn ligand_options(molecule: &Molecule, bonds: &[(usize, usize)], metal: usiz
     };
     // The shapes the donors already there have (within 20°), in order; if
     // none, the one they come closest to.
-    let fitted: Vec<(MetalShape, Fitted)> = tries.into_iter().filter_map(|s| fit_shape(s, &existing, view).map(|f| (s, f))).collect();
+    let around: Vec<(u32, DVec3)> = (0..molecule.atomic_numbers.len()).filter(|&i| i != metal).map(|i| (molecule.atomic_numbers[i], (molecule.positions[i] - molecule.positions[metal]).as_dvec3())).collect();
+    let fitted: Vec<(MetalShape, Fitted)> = tries.into_iter().filter_map(|s| fit_shape(s, &existing, &around, view).map(|f| (s, f))).collect();
     let mut shapes: Vec<&(MetalShape, Fitted)> = fitted.iter().filter(|(_, f)| forced || f.error <= 20.0).collect();
     if shapes.is_empty() {
         shapes.extend(fitted.iter().min_by(|a, b| a.1.error.total_cmp(&b.1.error)));
@@ -597,23 +610,10 @@ fn choices_on(molecule: &Molecule, metal: usize, fragment: &Fragment, donors: &[
                 let turn = DQuat::from_axis_angle(site, degrees.to_radians());
                 relative.iter().map(|q| anchor + turn * *q).collect()
             };
-            let mut best = (0.0, room(&turned(0.0)));
-            for step in 1..36 {
-                let degrees = f64::from(step) * 10.0;
-                let s = room(&turned(degrees));
-                if s < best.1 - 1e-12 {
-                    best = (degrees, s);
-                }
-            }
-            let coarse = best.0;
-            for step in -9..=9 {
-                let degrees = coarse + f64::from(step);
-                let s = room(&turned(degrees));
-                if s < best.1 - 1e-12 {
-                    best = (degrees, s);
-                }
-            }
-            candidates.push(Candidate { slots, atoms: turned(best.0), error: 0.0, crowding: best.1 });
+            let degrees = crate::place::best_turn(|d| room(&turned(d)));
+            let atoms = turned(degrees);
+            let crowding = room(&atoms);
+            candidates.push(Candidate { slots, atoms, error: 0.0, crowding });
         }
     } else {
         // Several donors: the ligand turned as one piece so its donors'

@@ -131,6 +131,14 @@ impl Analysis {
     }
 }
 
+impl Analysis {
+    /// The groups higher than `current`, highest first: the choices to
+    /// symmetrize to.
+    pub fn above(&self, current: &Candidate) -> Vec<&Candidate> {
+        self.candidates.iter().filter(|c| rank(c) > rank(current)).collect()
+    }
+}
+
 /// Orders groups by size, the linear ones above all finite ones.
 fn rank(c: &Candidate) -> usize {
     if c.order == 0 { if c.label == "D∞h" { 1_000_001 } else { 1_000_000 } } else { c.order }
@@ -386,21 +394,34 @@ fn plausible_orders(passed: Vec<(u32, DMat3, f64)>) -> Vec<(u32, DMat3, f64)> {
         .collect()
 }
 
-/// Keeps the candidates that no larger group, as close or closer and
-/// containing all their elements, makes redundant; and of identical ones
-/// (same group, same elements) the closest.
+/// Keeps the candidates worth offering. One is left out when another,
+/// already kept:
+/// - is a larger group, and this one doesn't need under half its move
+///   (more symmetry for about the same move: a shaken benzene offers D6h,
+///   not the twenty lower groups each needing 0.8 of its move; an exact
+///   group's subgroups never show);
+/// - is as large, and needs at most half the move (ammonia's C3v about an
+///   N-H bond, 0.17 Å, next to its own, exact);
+/// - is the same group with the same elements, or a near copy of it (an
+///   axis a few degrees off, from a rough direction), and closer.
+///
+/// Moves within `PROGRAM_TOLERANCE` count as none: a geometry from a
+/// program carries noise of ~1e-5 Å, which must not keep every subgroup
+/// of its group apart.
 fn prune(candidates: &mut Vec<Candidate>) {
     // Largest and closest first, each compared with those kept so far: what
     // would make a candidate redundant is kept itself, or made redundant by
     // something kept.
     candidates.sort_by(|a, b| rank(b).cmp(&rank(a)).then(a.displacement.total_cmp(&b.displacement)));
+    let moved = |c: &Candidate| if c.displacement <= PROGRAM_TOLERANCE { 0.0 } else { c.displacement };
     let mut kept: Vec<Candidate> = Vec::new();
     for a in candidates.drain(..) {
         let redundant = kept.iter().any(|b| {
-            let larger = rank(b) > rank(&a) && b.displacement <= a.displacement + 1e-6 && contains(b, &a);
+            let larger = rank(b) > rank(&a) && moved(&a) >= moved(b) * 0.5;
+            let better = rank(b) == rank(&a) && moved(b) <= moved(&a) * 0.5;
             let same = rank(b) == rank(&a) && b.label == a.label && contains(b, &a) && contains(&a, b);
-            let near_copy = b.label == a.label && b.displacement + 0.05 < a.displacement && overlaps(b, &a);
-            larger || same || near_copy
+            let near_copy = rank(b) >= rank(&a) && b.displacement + 0.05 < a.displacement && overlaps(b, &a);
+            larger || better || same || near_copy
         });
         if !redundant {
             kept.push(a);

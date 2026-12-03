@@ -136,6 +136,27 @@ fn every_entry_is_sound() {
     assert!(problems.is_empty(), "{problems:#?}");
 }
 
+#[test]
+fn entries_are_exactly_as_symmetric_as_they_look() {
+    // Made so by the generator (sources give 4 decimals or slightly
+    // irregular rings), with the open bond or the metal counted.
+    for (key, wanted) in [("molecule-benzene", "D6h"), ("molecule-methane", "Td"), ("molecule-ethylene", "D2h"), ("cp", "C5v"), ("eta6-benzene", "C6v"), ("phenyl", "C2v"), ("tert-butyl", "C3v")] {
+        let f = &library().iter().find(|e| e.key == key).unwrap().fragment;
+        let mut z = f.atomic_numbers.clone();
+        let mut p = f.positions.clone();
+        match (&f.coordination, f.attach) {
+            (Some(c), _) => p.push(c.metal),
+            (None, Some(a)) => p.push(p[a.atom] + a.toward * 1.5),
+            (None, None) => {}
+        }
+        if p.len() > z.len() {
+            z.push(0);
+        }
+        let found = crate::analyze(&z, &p).group_within(crate::PROGRAM_TOLERANCE).label.clone();
+        assert_eq!(found, wanted, "{key}");
+    }
+}
+
 /// How far an entry may be from what Clean makes of it: Clean's simple
 /// rules and the sources differ most where the sources know better (B-O-C
 /// in a boronic ester is near 120 degrees, VSEPR says 104.5; crowded

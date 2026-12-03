@@ -20,7 +20,7 @@
 use std::path::{Path, PathBuf};
 
 use apost3dview_build::{
-    add_hydrogens, clean, Coordination, element_fragment, free_direction, place, write_library, Attachment, CleanOptions, Fragment, FragmentKind, Graph, LibraryEntry, Site, Tab, View,
+    add_hydrogens, analyze, PROGRAM_TOLERANCE, clean, Coordination, element_fragment, free_direction, place, write_library, Attachment, CleanOptions, Fragment, FragmentKind, Graph, LibraryEntry, Site, Tab, View,
 };
 use apost3dview_core::{atomic_number_from_symbol, perceive_bonds, Bond, BondOrder, Molecule};
 use glam::Vec3;
@@ -586,7 +586,47 @@ fn report(key: &str, f: &Fragment) {
 }
 
 fn entry(key: &str, label: &str, name: &str, tab: Tab, find: &str, source: &str, fragment: Fragment) -> LibraryEntry {
-    LibraryEntry { key: key.into(), label: label.into(), name: name.into(), tab, find: find.into(), source: source.into(), fragment: aromatized(fragment) }
+    LibraryEntry { key: key.into(), label: label.into(), name: name.into(), tab, find: find.into(), source: source.into(), fragment: symmetrized(key, aromatized(fragment)) }
+}
+
+/// How far (angstrom) an entry may be from a higher point group and still
+/// be made exactly that symmetric: the sources give 4 decimals (PubChem) or
+/// slightly irregular rings (Avogadro's Cp), and a benzene that is only
+/// "D6h within 0.0001 A" would make everything built from it C2v.
+const SYMMETRY_TOLERANCE: f64 = 0.05;
+
+/// The entry made exactly as symmetric as it nearly is, its open bond (or
+/// where its metal sits) counted as an atom of its own, so a group keeps
+/// the symmetry it has about its bond (CH3 C3v, phenyl C2v, Cp C5v with the
+/// metal on its axis).
+fn symmetrized(key: &str, mut f: Fragment) -> Fragment {
+    let n = f.atomic_numbers.len();
+    let mut z = f.atomic_numbers.clone();
+    let mut p = f.positions.clone();
+    let open = match (&f.coordination, f.attach) {
+        (Some(c), _) => Some(c.metal),
+        (None, Some(a)) => Some(f.positions[a.atom] + a.toward * 1.5),
+        (None, None) => None,
+    };
+    if let Some(x) = open {
+        z.push(0);
+        p.push(x);
+    }
+    let analysis = analyze(&z, &p);
+    let exact = analysis.group_within(PROGRAM_TOLERANCE);
+    let target = analysis.highest_above(exact, SYMMETRY_TOLERANCE).unwrap_or(exact);
+    if target.displacement < 1e-6 {
+        return f;
+    }
+    let s = target.symmetrized();
+    eprintln!("{key:<24} {} -> {} (atoms moved up to {:.4} A)", exact.label, target.label, target.displacement);
+    f.positions = s[..n].to_vec();
+    if let Some(c) = &mut f.coordination {
+        c.metal = s[n];
+    } else if let Some(a) = &mut f.attach {
+        a.toward = (s[n] - s[a.atom]).normalize();
+    }
+    f
 }
 
 /// Six-membered rings of C and N drawn as a Kekulé structure (every ring
