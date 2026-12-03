@@ -427,7 +427,7 @@ fn adding_atoms_and_groups() {
     for label in ["PPh3", "IPr", "SIPr", "IMes", "cAAC", "CO"] {
         sees(&guide, label);
     }
-    for label in ["bpy", "acac", "terpy", "PCP-tBu", "NCN", "CNC-cAAC", "Tp", "porph", "Cp", "Cp*", "COD"] {
+    for label in ["bpy", "acac", "terpy", "PCP-tBu", "NCN", "Tp", "porph", "Cp", "Cp*", "COD"] {
         sees(&guide, label);
     }
     click(&mut guide, "Molecules");

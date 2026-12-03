@@ -1,7 +1,7 @@
 # The Build window's library
 
 `crates/build/assets/library.toml` holds the groups, rings, ligands and
-molecules the Build window offers (138 entries). It is written by
+molecules the Build window offers (137 entries). It is written by
 `crates/build/examples/make_library.rs` from:
 
 - **Avogadro's fragment collection**,
@@ -19,8 +19,7 @@ molecules the Build window offers (138 entries). It is written by
   PubChem, the C2 hydrogens removed, both N-H replaced by the wingtip group,
   tidied with a placeholder metal at the carbene's lone pair), NMe₂, SiMe₃,
   PMe₂, PPh₂ and Bn; the pincers (PNP iPr and tBu, PCP, POCOP, NCN,
-  bis(imino)pyridine with Dipp, CNC bis(NHC)pyridine with Dipp, CNC
-  bis(cAAC)pyridine: a flat skeleton of the central ring and two
+  bis(imino)pyridine with Dipp, CNC bis(NHC)pyridine with Dipp: a flat skeleton of the central ring and two
   five-membered chelate rings around a placeholder square planar Pd with a
   Cl across, hydrogens added, groups put in their place, tidied by Clean
   with ideal metals, then Pd and Cl taken away, Pd's place kept as the

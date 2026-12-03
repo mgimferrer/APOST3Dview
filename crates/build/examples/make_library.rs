@@ -832,14 +832,6 @@ fn main() {
             extra: Some(([n, c, c], [single, single, BondOrder::Double, single])),
             groups: vec![(Arm::Extra(0), &dipp)],
         }),
-        ("cnc-caac", "CNC-cAAC", "CNC bis(cAAC)pyridine", "2,6-bis(cAAC)pyridine cyclic alkyl amino carbene pincer tridentate", Pincer {
-            ring: pyridine,
-            linker: n,
-            donor: c,
-            linker_donor: single,
-            extra: Some(([c, c, c], [single, single, single, single])),
-            groups: vec![(Arm::Extra(0), &methyl), (Arm::Extra(2), &methyl)],
-        }),
     ];
     for (key, label, name, find, spec) in &pincers {
         let f = pincer(spec);
