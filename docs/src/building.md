@@ -20,7 +20,7 @@ The copy takes the geometry, the bonds (including those made with **Create bond*
 
 The copy's name is in the **Name:** field at the top of the window. **Continue in a new copy** keeps the copy as it is now and goes on in a new copy of it, so you can keep several stages side by side.
 
-The frames of a path can't be edited. Open each frame as a structure (Molecule window) to edit one geometry.
+The frames of a path can't be edited. Open each frame as a structure (Frames window) to edit one geometry.
 
 ## Adding atoms, groups and ligands
 

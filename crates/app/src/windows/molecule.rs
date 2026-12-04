@@ -14,6 +14,7 @@ use crate::windows::ToolWindow;
 impl App {
     pub(crate) fn show_molecule_window(&mut self, ctx: &egui::Context) {
         let mut open = self.window_open(ToolWindow::Molecule);
+        let mut play_frames = false;
         let response = self
             .column_window(ctx, ToolWindow::Molecule, &mut open)
             .show(ctx, |ui| {
@@ -29,10 +30,18 @@ impl App {
                     );
                 });
 
-                if self.structures[active].frames.is_some() {
+                if let Some(n) = self.structures[active].unplayed_frames {
                     ui.add_space(6.0);
-                    ui.separator();
-                    self.show_frames_section(ui, active);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(egui::RichText::new(format!("The file has {n} geometries; the first is shown.")).weak());
+                        if ui
+                            .button("Play them")
+                            .on_hover_text("Turns on Reaction paths and trajectories (About > Features...) and opens the file again with its frames")
+                            .clicked()
+                        {
+                            play_frames = true;
+                        }
+                    });
                 }
 
                 ui.add_space(6.0);
@@ -47,6 +56,9 @@ impl App {
             });
         self.record_column_window(ctx, ToolWindow::Molecule, response.map(|r| r.response));
         self.set_window_open(ToolWindow::Molecule, open);
+        if play_frames && let Some(active) = self.active_structure {
+            self.turn_frames_on_for(active);
+        }
     }
 
     /// Aligning the active structure onto another on selected atoms, or

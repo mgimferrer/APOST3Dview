@@ -276,7 +276,8 @@ fn reaction_path() {
     let mut guide = open(vec![repo_dir().join("examples/reaction-path/reaction-path.xyz")]);
     sees(&guide, "22 frames");
     sees(&guide, "Frame 1 of 22");
-    for label in ["Each frame on the one before", "On the selected atoms", "As in the file", "Open each frame as a structure", "\u{25b6} Play", "Speed:", "Smoothness:", "Pause at the ends:"] {
+    // The Frames window opens with the file; the bar is the player.
+    for label in ["Frames", "Frames...", "Playing", "Loop:", "Each frame on the one before", "On the selected atoms", "As in the file", "Open each frame as a structure", "\u{25b6} Play", "Speed:", "Smoothness:", "Pause at the ends:"] {
         sees(&guide, label);
     }
     assert!(guide.get_all(By::new().role(Role::ComboBox)).any(|n| n.value().as_deref() == Some("Back and forth")), "the loop menu shows Back and forth");

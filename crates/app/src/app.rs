@@ -658,7 +658,7 @@ impl App {
                 // A click closes an open window, and opens a closed one
                 // expanded.
                 for window in ToolWindow::TOOLBAR {
-                    if window == ToolWindow::Build && !self.features.building {
+                    if (window == ToolWindow::Build && !self.features.building) || (window == ToolWindow::Frames && !self.features.frames) {
                         continue;
                     }
                     let open = self.window_open(window);

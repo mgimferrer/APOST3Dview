@@ -30,7 +30,7 @@ fn a_reaction_path_opens_as_one_structure_with_frames() {
     let mut harness = app_with(vec![reaction_path()]);
     harness.run_steps(3);
     assert_eq!(harness.state().structure_labels(), vec!["reaction-path.xyz".to_string()]);
-    assert!(harness.query_by_label("22 frames").is_some(), "the Molecule window says how many frames");
+    assert!(harness.query_by_label("22 frames").is_some(), "the Frames window, open with the file, says how many frames");
     assert!(harness.query_by_label("Frame 1 of 22").is_some());
     assert_eq!(harness.state().frame_position(), Some(0.0));
 
@@ -364,8 +364,14 @@ fn kept_views_turn_the_camera_along_the_path() {
     harness.run_steps(2);
     assert_eq!(harness.state().camera_state(), ts);
 
-    // Removed.
-    button(&harness, "\u{d7}").click_accesskit();
+    // The first one removed: the × beside its button (windows have ×
+    // buttons too).
+    harness
+        .get_all(By::new().role(Role::Button))
+        .skip_while(|n| n.accesskit_node().label().as_deref() != Some("1"))
+        .find(|n| n.accesskit_node().label().as_deref() == Some("\u{d7}"))
+        .expect("the view's ×")
+        .click_accesskit();
     harness.run_steps(2);
     assert_eq!(harness.state().kept_view_frames(), vec![11.0]);
 }
@@ -451,4 +457,60 @@ fn kept_views_stay_on_their_frame_lined_up_otherwise_and_in_sessions() {
     reopened.state_mut().go_to_frame_position(0.0);
     harness.state_mut().go_to_frame_position(0.0);
     assert_eq!(reopened.state().camera_state(), harness.state().camera_state(), "the views came back");
+}
+
+/// The app with its Features kept in `store`, opening `files`.
+fn app_with_features(store: &std::path::Path, files: Vec<std::path::PathBuf>) -> Harness {
+    let store = store.to_path_buf();
+    let mut harness = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(1400.0, 900.0))
+        .renderer(common::AppRenderer::new())
+        .build_eframe(move |cc| apost3dview::App::with_options(cc, apost3dview::StartupOptions { files, splash: false, recent_file: None, features_file: Some(store) }));
+    harness.run_steps(4);
+    harness
+}
+
+fn toolbar_has_frames(harness: &Harness) -> bool {
+    harness.query_all(By::new().label("Frames")).next().is_some()
+}
+
+#[test]
+fn frames_are_a_feature_that_can_be_switched_off() {
+    let dir = scratch_dir("frames-feature");
+    // Chosen before Frames existed: on.
+    let store = dir.join("old/features.toml");
+    std::fs::create_dir_all(store.parent().unwrap()).unwrap();
+    std::fs::write(&store, "asked = true\nbuilding = false\n").unwrap();
+    let harness = app_with_features(&store, vec![reaction_path()]);
+    assert_eq!(harness.state().frame_position(), Some(0.0), "played as frames");
+    assert!(toolbar_has_frames(&harness));
+
+    // Switched off: the first geometry, and a note.
+    let store = dir.join("off/features.toml");
+    std::fs::create_dir_all(store.parent().unwrap()).unwrap();
+    std::fs::write(&store, "asked = true\nbuilding = false\nframes = false\n").unwrap();
+    let mut harness = app_with_features(&store, vec![reaction_path()]);
+    assert_eq!(harness.state().frame_position(), None, "no frames");
+    assert!(!toolbar_has_frames(&harness), "no Frames button");
+    assert!(harness.query_by_label("Frame 1 of 22").is_none(), "no player");
+    assert_eq!(harness.state().atomic_numbers().len(), 21);
+    if !harness.state().window_expanded(&harness.ctx, "Molecule") {
+        harness.get_by_label("Molecule").click_accesskit();
+        harness.run_steps(3);
+    }
+    harness.query_by_label("The file has 22 geometries; the first is shown.").expect("the note");
+    harness.get_by_label("Play them").click_accesskit();
+    harness.run_steps(4);
+    assert_eq!(harness.state().frame_position(), Some(0.0), "now played as frames");
+    assert!(toolbar_has_frames(&harness));
+    assert!(harness.query_by_label("Frame 1 of 22").is_some());
+    assert!(std::fs::read_to_string(&store).unwrap().contains("frames = true"), "the choice is kept");
+
+    // A session with frames turns them on.
+    let session = dir.join("path.a3dview");
+    harness.state_mut().save_session_to(&session).unwrap();
+    std::fs::write(&store, "asked = true\nbuilding = false\nframes = false\n").unwrap();
+    let harness = app_with_features(&store, vec![session]);
+    assert_eq!(harness.state().frame_position(), Some(0.0));
+    assert!(toolbar_has_frames(&harness));
 }

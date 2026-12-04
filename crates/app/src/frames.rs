@@ -550,20 +550,18 @@ const PROFILE_WIDTH: f32 = 260.0;
 
 impl App {
     /// The player along the bottom, above the status bar, while the active
-    /// structure has frames: step, play, the frame slider, how it plays,
-    /// and the energy profile when the file gives energies.
+    /// structure has frames: step, play, the frame slider, and the energy
+    /// profile when the file gives energies. How they play, how they are
+    /// lined up and the kept views are in the Frames window.
     pub(crate) fn show_frames_bar(&mut self, ui: &mut egui::Ui) {
         let Some(index) = self.active_structure else { return };
-        if self.structures.get(index).and_then(|s| s.frames.as_ref()).is_none() {
+        if !self.features.frames || self.structures.get(index).and_then(|s| s.frames.as_ref()).is_none() {
             return;
         }
         let response = egui::Panel::bottom("frames_bar").show(ui, |ui| {
             ui.add_space(2.0);
             ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    self.show_player_controls(ui, index);
-                    self.show_kept_views_row(ui, index);
-                });
+                self.show_player_controls(ui, index);
                 if let Some(energies) = self.structures[index].frames.as_ref().and_then(Frames::relative_energies) {
                     ui.separator();
                     self.show_energy_profile(ui, index, &energies);
@@ -576,73 +574,62 @@ impl App {
 
     fn show_player_controls(&mut self, ui: &mut egui::Ui, index: usize) {
         let Some(frames) = self.structures[index].frames.as_ref() else { return };
-        let (position, last, playing, mut player) = (frames.position, frames.last(), frames.playing, frames.player);
+        let (position, last, playing) = (frames.position, frames.last(), frames.playing);
         let marks: Vec<f32> = frames.views.iter().map(|v| v.position).collect();
         let mut go_to = None;
         let mut toggle = false;
-        ui.vertical(|ui| {
-            ui.horizontal(|ui| {
-                if ui.button("\u{23ee}").on_hover_text("First frame").clicked() {
-                    go_to = Some(0.0);
-                }
-                if ui.button("\u{25c0}").on_hover_text("Previous frame (,)").clicked() {
-                    go_to = Some((position.ceil() - 1.0).max(0.0));
-                }
-                let play = if playing { "\u{23f8} Pause" } else { "\u{25b6} Play" };
-                if ui.button(play).on_hover_text("Play the frames. Rotate, zoom and change the look while they play: the GIF (Export window) records the same.").clicked() {
-                    toggle = true;
-                }
-                if ui.button("\u{25b6}|").on_hover_text("Next frame (.)").clicked() {
-                    go_to = Some((position.floor() + 1.0).min(last));
-                }
-                if ui.button("\u{23ed}").on_hover_text("Last frame").clicked() {
-                    go_to = Some(last);
-                }
-                // No step on the slider itself: it would snap a position
-                // between two frames (while playing) to a frame. What the
-                // user picks is rounded to a frame instead.
-                let mut shown = position + 1.0;
-                let slider = egui::Slider::new(&mut shown, 1.0..=last + 1.0).show_value(false);
-                let slider = ui.add_sized([220.0, 18.0], slider);
-                if slider.changed() {
-                    go_to = Some((shown - 1.0).round());
-                }
-                // The kept views, as marks under the slider's rail (which
-                // runs between the handle's centers at both ends).
-                let rect = slider.rect;
-                let inset = rect.height() / 2.5;
-                let color = ui.visuals().selection.bg_fill;
-                for &mark in &marks {
-                    let x = rect.left() + inset + (rect.width() - 2.0 * inset) * mark / last.max(1.0);
-                    let y = rect.bottom() + 1.0;
-                    ui.painter().add(egui::Shape::convex_polygon(
-                        vec![egui::pos2(x, y - 4.0), egui::pos2(x + 3.5, y + 1.5), egui::pos2(x - 3.5, y + 1.5)],
-                        color,
-                        egui::Stroke::NONE,
-                    ));
-                }
-                ui.label(self.structures[index].frames.as_ref().map(Frames::frame_text).unwrap_or_default());
-            });
-            ui.horizontal(|ui| {
-                ui.label("Speed:");
-                ui.add(egui::DragValue::new(&mut player.speed).range(0.5..=30.0).speed(0.1).max_decimals(1).suffix(" frames/s"))
-                    .on_hover_text("Frames of the file per second");
-                ui.label("Smoothness:");
-                ui.add(egui::DragValue::new(&mut player.between).range(0..=10).suffix(" between"))
-                    .on_hover_text("Geometries drawn between two frames of the file, on a smooth curve through them. 0 jumps from frame to frame.");
-                egui::ComboBox::from_id_salt("frames_loop").selected_text(player.loop_mode.name()).show_ui(ui, |ui| {
-                    for mode in LoopMode::ALL {
-                        ui.selectable_value(&mut player.loop_mode, mode, mode.name());
-                    }
-                });
-                ui.label("Pause at the ends:");
-                ui.add(egui::DragValue::new(&mut player.pause).range(0.0..=5.0).speed(0.05).max_decimals(1).suffix(" s"));
-            });
+        let mut open_window = false;
+        ui.horizontal(|ui| {
+            if ui.button("\u{23ee}").on_hover_text("First frame").clicked() {
+                go_to = Some(0.0);
+            }
+            if ui.button("\u{25c0}").on_hover_text("Previous frame (,)").clicked() {
+                go_to = Some((position.ceil() - 1.0).max(0.0));
+            }
+            let play = if playing { "\u{23f8} Pause" } else { "\u{25b6} Play" };
+            if ui.button(play).on_hover_text("Play the frames. Rotate, zoom and change the look while they play: the GIF (Export window) records the same.").clicked() {
+                toggle = true;
+            }
+            if ui.button("\u{25b6}|").on_hover_text("Next frame (.)").clicked() {
+                go_to = Some((position.floor() + 1.0).min(last));
+            }
+            if ui.button("\u{23ed}").on_hover_text("Last frame").clicked() {
+                go_to = Some(last);
+            }
+            // No step on the slider itself: it would snap a position
+            // between two frames (while playing) to a frame. What the
+            // user picks is rounded to a frame instead.
+            let mut shown = position + 1.0;
+            let slider = egui::Slider::new(&mut shown, 1.0..=last + 1.0).show_value(false);
+            let slider = ui.add_sized([220.0, 18.0], slider);
+            if slider.changed() {
+                go_to = Some((shown - 1.0).round());
+            }
+            // The kept views, as marks under the slider's rail (which
+            // runs between the handle's centers at both ends).
+            let rect = slider.rect;
+            let inset = rect.height() / 2.5;
+            let color = ui.visuals().selection.bg_fill;
+            for &mark in &marks {
+                let x = rect.left() + inset + (rect.width() - 2.0 * inset) * mark / last.max(1.0);
+                let y = rect.bottom() + 1.0;
+                ui.painter().add(egui::Shape::convex_polygon(
+                    vec![egui::pos2(x, y - 4.0), egui::pos2(x + 3.5, y + 1.5), egui::pos2(x - 3.5, y + 1.5)],
+                    color,
+                    egui::Stroke::NONE,
+                ));
+            }
+            ui.label(self.structures[index].frames.as_ref().map(Frames::frame_text).unwrap_or_default());
+            if ui.selectable_label(self.window_open(crate::windows::ToolWindow::Frames), "Frames...").on_hover_text("How the frames play, how they are lined up, views kept along the way: the Frames window").clicked() {
+                open_window = true;
+            }
         });
-        if let Some(frames) = self.structures[index].frames.as_mut()
-            && frames.player != player
-        {
-            frames.player = player;
+        if open_window {
+            if self.window_open(crate::windows::ToolWindow::Frames) {
+                self.set_window_open(crate::windows::ToolWindow::Frames, false);
+            } else {
+                self.open_window(crate::windows::ToolWindow::Frames);
+            }
         }
         if toggle {
             self.toggle_playing();
@@ -655,9 +642,41 @@ impl App {
         }
     }
 
+    /// How the frames play: speed, geometries drawn between frames, loop,
+    /// pause at the ends (the Frames window).
+    pub(crate) fn show_playing_settings(&mut self, ui: &mut egui::Ui, index: usize) {
+        let Some(frames) = self.structures[index].frames.as_ref() else { return };
+        let mut player = frames.player;
+        egui::Grid::new("frames_playing").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+            ui.label("Speed:");
+            ui.add(egui::DragValue::new(&mut player.speed).range(0.5..=30.0).speed(0.1).max_decimals(1).suffix(" frames/s"))
+                .on_hover_text("Frames of the file per second");
+            ui.end_row();
+            ui.label("Smoothness:");
+            ui.add(egui::DragValue::new(&mut player.between).range(0..=10).suffix(" between"))
+                .on_hover_text("Geometries drawn between two frames of the file, on a smooth curve through them. 0 jumps from frame to frame.");
+            ui.end_row();
+            ui.label("Loop:");
+            egui::ComboBox::from_id_salt("frames_loop").selected_text(player.loop_mode.name()).show_ui(ui, |ui| {
+                for mode in LoopMode::ALL {
+                    ui.selectable_value(&mut player.loop_mode, mode, mode.name());
+                }
+            });
+            ui.end_row();
+            ui.label("Pause at the ends:");
+            ui.add(egui::DragValue::new(&mut player.pause).range(0.0..=5.0).speed(0.05).max_decimals(1).suffix(" s"));
+            ui.end_row();
+        });
+        if let Some(frames) = self.structures[index].frames.as_mut()
+            && frames.player != player
+        {
+            frames.player = player;
+        }
+    }
+
     /// The kept views: keep the current one here, go to or remove one,
     /// and whether the camera follows them.
-    fn show_kept_views_row(&mut self, ui: &mut egui::Ui, index: usize) {
+    pub(crate) fn show_kept_views_row(&mut self, ui: &mut egui::Ui, index: usize) {
         let Some(frames) = self.structures[index].frames.as_ref() else { return };
         let places: Vec<f32> = frames.views.iter().map(|v| v.position).collect();
         let here = frames.view_here(frames.position).is_some();
@@ -763,8 +782,8 @@ impl App {
         });
     }
 
-    /// The Molecule window's section for a structure with frames: how they
-    /// are lined up, and opening them as structures of their own.
+    /// The Frames window's first part: how many frames, how they are lined
+    /// up, and opening them as structures of their own.
     pub(crate) fn show_frames_section(&mut self, ui: &mut egui::Ui, index: usize) {
         let Some(frames) = self.structures[index].frames.as_ref() else { return };
         let n = frames.count();

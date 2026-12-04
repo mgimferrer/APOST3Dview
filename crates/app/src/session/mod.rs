@@ -567,6 +567,10 @@ impl App {
 
         let base = path.parent().unwrap_or(Path::new(".")).to_path_buf();
         let mut problems: Vec<String> = Vec::new();
+        // Frames are made when a file opens: switched on first.
+        if session.structures.iter().any(|s| s.frames.is_some()) {
+            self.require_frames();
+        }
         // Position in the session -> index of the structure opened for it.
         let mut opened: BTreeMap<usize, usize> = BTreeMap::new();
         for (position, state) in session.structures.iter().enumerate() {

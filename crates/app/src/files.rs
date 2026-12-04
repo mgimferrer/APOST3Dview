@@ -296,6 +296,14 @@ impl App {
             self.show_status(format!("{label} holds {n} different molecules: each opened as a structure"));
             return Some(first);
         };
+        if !self.features.frames {
+            // Frames switched off: the first geometry, with a note saying
+            // how to play them.
+            let mut structure = single(&file.frames[0], label.clone());
+            structure.unplayed_frames = Some(file.frames.len());
+            self.show_status(format!("{label}: {} geometries, the first shown (Reaction paths and trajectories is off in About > Features...)", file.frames.len()));
+            return Some(self.push_structure(structure));
+        }
         let bonds = path_frames.path_bonds();
         let n_bonds = bonds.len();
         let molecule = Molecule { atomic_numbers: path_frames.atomic_numbers.clone(), positions: path_frames.frames[0].clone(), bonds };
@@ -304,8 +312,8 @@ impl App {
         structure.frames = Some(crate::frames::Frames::new(path_frames, n_bonds));
         let index = self.push_structure(structure);
         self.show_frame_position(index, 0.0);
-        self.open_window(crate::windows::ToolWindow::Molecule);
-        self.show_status(format!("{label}: {n} frames, played with the bar at the bottom"));
+        self.open_window(crate::windows::ToolWindow::Frames);
+        self.show_status(format!("{label}: {n} frames, played with the bar at the bottom (more in the Frames window)"));
         Some(index)
     }
 

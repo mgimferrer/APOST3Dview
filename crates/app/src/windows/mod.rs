@@ -13,6 +13,7 @@ pub(crate) mod build_add;
 pub(crate) mod column;
 mod coordinates;
 mod export;
+mod frames;
 mod measure;
 mod molecule;
 mod surfaces;
@@ -25,6 +26,7 @@ pub(crate) enum ToolWindow {
     Molecule,
     Surfaces,
     Measure,
+    Frames,
     Build,
     Apost,
     Appearance,
@@ -33,10 +35,11 @@ pub(crate) enum ToolWindow {
 }
 
 impl ToolWindow {
-    pub(crate) const ALL: [ToolWindow; 8] = [
+    pub(crate) const ALL: [ToolWindow; 9] = [
         ToolWindow::Molecule,
         ToolWindow::Surfaces,
         ToolWindow::Measure,
+        ToolWindow::Frames,
         ToolWindow::Build,
         ToolWindow::Apost,
         ToolWindow::Appearance,
@@ -45,9 +48,17 @@ impl ToolWindow {
     ];
 
     /// The windows with a toolbar button (Coordinates opens from Molecule).
-    /// Build only when switched on in Features.
-    pub(crate) const TOOLBAR: [ToolWindow; 7] =
-        [ToolWindow::Molecule, ToolWindow::Surfaces, ToolWindow::Measure, ToolWindow::Build, ToolWindow::Apost, ToolWindow::Appearance, ToolWindow::Export];
+    /// Frames and Build only when switched on in Features.
+    pub(crate) const TOOLBAR: [ToolWindow; 8] = [
+        ToolWindow::Molecule,
+        ToolWindow::Surfaces,
+        ToolWindow::Measure,
+        ToolWindow::Frames,
+        ToolWindow::Build,
+        ToolWindow::Apost,
+        ToolWindow::Appearance,
+        ToolWindow::Export,
+    ];
 
     /// The window's title.
     pub(crate) fn title(self) -> &'static str {
@@ -55,6 +66,7 @@ impl ToolWindow {
             ToolWindow::Molecule => "Molecule",
             ToolWindow::Surfaces => "Surfaces",
             ToolWindow::Measure => "Measure",
+            ToolWindow::Frames => "Frames",
             ToolWindow::Build => "Build",
             ToolWindow::Apost => "APOST-3D",
             ToolWindow::Appearance => "Appearance",

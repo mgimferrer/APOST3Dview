@@ -8,7 +8,8 @@
 //! - APOST-3D: results on the molecule, tables, the input generator (always
 //!   on).
 //! - Figures: panel figures (always on, in the Export window).
-//! - Frames: reaction paths, shown when a multi-frame file is opened.
+//! - Frames: reaction paths and trajectories, the Frames window and the
+//!   player (on unless switched off in Features).
 //! - Build: editing geometries in edited copies (switched on in Features).
 //!
 //! An area may read another area's state; it changes it only through that
@@ -105,6 +106,7 @@ impl App {
         self.show_molecule_window(ctx);
         self.show_surfaces_window(ctx);
         self.show_measure_window(ctx);
+        self.show_frames_window(ctx);
         self.show_build_window(ctx);
         self.show_apost_window(ctx);
         self.show_appearance_window(ctx);
