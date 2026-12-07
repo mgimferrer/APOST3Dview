@@ -43,7 +43,7 @@ Only while the [Build window](building.md) is open. Closing it gives every key a
 | Add with a single, double or triple bond | <kbd>1</kbd>, <kbd>2</kbd>, <kbd>3</kbd> while something is picked, or **Bond:** in the Add section |
 | Set a selected bond's order | <kbd>1</kbd> single, <kbd>2</kbd> double, <kbd>3</kbd> triple, <kbd>4</kbd> aromatic (click the bond first) |
 | Bond two selected atoms | <kbd>B</kbd>, or **Bond (B)** |
-| Join two selected atoms (or the atoms of two selected hydrogens) | <kbd>J</kbd>, or **Join (J)** |
+| Join two selected atoms (or the atoms of two selected hydrogens) | <kbd>J</kbd>, or **Join (J)** (then <kbd>1</kbd>, <kbd>2</kbd>, <kbd>3</kbd> set the new bond's order) |
 | Set a value by dragging | The slider under the value field (one undo step per drag) |
 | See the structure with a point group | **Symmetrize...** in the Symmetry section, then click the group (pointing at one draws its axes and planes) |
 | Keep it, or leave it | **Apply**, or **Cancel** / <kbd>Esc</kbd> |

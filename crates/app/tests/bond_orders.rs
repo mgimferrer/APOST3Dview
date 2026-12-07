@@ -182,6 +182,43 @@ fn bond_and_join_selected_atoms() {
 }
 
 #[test]
+fn a_joined_bond_is_selected_and_its_order_set_at_once() {
+    // Ethane and a methane apart, their carbons joined: propane. Each
+    // carbon gives up the hydrogen facing the other, so the new bond runs
+    // across the view, and it is the selection: 2 and 3 make it double and
+    // triple, the hydrogens following (Martí, 2026-12-07).
+    let mut harness = app_with(vec![example("C2H6-OSLO-2CH3").join("C2H6-OSLO-2CH3.fchk")]);
+    open_build(&mut harness);
+    harness.state_mut().build_pick("molecule-methane");
+    let at = Pos2::new(harness.state().atom_window_positions().iter().map(|q| q[0]).fold(f32::INFINITY, f32::min) - 150.0, 300.0);
+    press(&mut harness, at);
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(3);
+    let z = harness.state().atomic_numbers();
+    let c: Vec<usize> = (0..z.len()).filter(|&i| z[i] == 6).collect();
+    let screen = harness.state().atom_window_positions();
+    let apart = (screen[c[0]][0] - screen[c[2]][0]).hypot(screen[c[0]][1] - screen[c[2]][1]);
+    harness.state_mut().select_atoms(&[c[0], c[2]]);
+    harness.run_steps(2);
+    key(&mut harness, egui::Key::J);
+    assert_eq!((harness.state().atomic_numbers().len(), hydrogens(&harness)), (11, 8), "propane");
+    assert!(harness.state().selected_atoms().is_empty(), "the new bond is the selection, not the atoms");
+    assert!(harness.state().toast_texts().iter().any(|t| t == "Joined: 1, 2 or 3 sets the new bond's order"));
+    let z = harness.state().atomic_numbers();
+    let screen = harness.state().atom_window_positions();
+    let orders = harness.state().bond_orders();
+    let (a, b, _) = orders.iter().find(|o| z[o.0] == 6 && z[o.1] == 6 && o.2 == "1").cloned().expect("the joined C-C, single");
+    let gap = (screen[a][0] - screen[b][0]).hypot(screen[a][1] - screen[b][1]);
+    assert!(gap > apart * 0.25, "the new bond lies across the view: {gap} px (the carbons were {apart} px apart)");
+    key(&mut harness, egui::Key::Num2);
+    assert_eq!(hydrogens(&harness), 6, "propene");
+    assert_eq!(count(&harness.state().bond_orders(), "2"), 1);
+    key(&mut harness, egui::Key::Num3);
+    assert_eq!(hydrogens(&harness), 4, "propyne");
+    assert_eq!(count(&harness.state().bond_orders(), "3"), 1);
+}
+
+#[test]
 fn a_slider_drag_is_one_undo_step() {
     let mut harness = app_with(vec![example("C2H6-OSLO-2CH3").join("C2H6-OSLO-2CH3.fchk")]);
     open_build(&mut harness);

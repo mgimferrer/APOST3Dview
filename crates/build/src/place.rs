@@ -447,7 +447,7 @@ pub fn place(molecule: &Molecule, bonds: &[(usize, usize)], fragment: &Fragment,
     // lone hydrogen: that protonates (H3O+, NH4+).
     let lone_hydrogen = fragment.atomic_numbers == [1];
     let site = match (site, fragment.attach) {
-        (Site::On(a), Some(attach)) if a < n && !lone_hydrogen => match give_up_hydrogen(molecule, bonds, &known, a, attach.order, view) {
+        (Site::On(a), Some(attach)) if a < n && !lone_hydrogen => match give_up_hydrogen(molecule, bonds, &known, a, attach.order, view.toward_viewer.as_dvec3()) {
             Some(h) => Site::Replace(h),
             None => site,
         },
@@ -556,9 +556,10 @@ pub fn place(molecule: &Molecule, bonds: &[(usize, usize)], fragment: &Fragment,
 }
 
 /// The hydrogen `atom` gives up so that a bond of `order` fits its usual
-/// valence: the one most toward the viewer. `None` when there is room, or
-/// for a metal (whose sites aren't counted).
-fn give_up_hydrogen(molecule: &Molecule, bonds: &[(usize, usize)], known: &KnownOrders, atom: usize, order: f64, view: View) -> Option<usize> {
+/// valence: the one pointing most along `prefer` (toward the viewer for a
+/// group added, toward the partner in a join). `None` when there is room,
+/// or for a metal (whose sites aren't counted).
+fn give_up_hydrogen(molecule: &Molecule, bonds: &[(usize, usize)], known: &KnownOrders, atom: usize, order: f64, prefer: DVec3) -> Option<usize> {
     let z = &molecule.atomic_numbers;
     if z[atom] == 1 {
         return None;
@@ -571,8 +572,7 @@ fn give_up_hydrogen(molecule: &Molecule, bonds: &[(usize, usize)], known: &Known
     if hydrogens.len() <= room {
         return None;
     }
-    let toward = view.toward_viewer.as_dvec3();
-    hydrogens.into_iter().max_by(|&a, &b| ((p[a] - p[atom]).normalize().dot(toward)).total_cmp(&(p[b] - p[atom]).normalize().dot(toward)))
+    hydrogens.into_iter().max_by(|&a, &b| ((p[a] - p[atom]).normalize().dot(prefer)).total_cmp(&(p[b] - p[atom]).normalize().dot(prefer)))
 }
 
 /// Gives `atom` the hydrogens its usual valence asks for, given its bonds'
@@ -693,12 +693,24 @@ pub fn add_bond(molecule: &Molecule, a: usize, b: usize) -> Result<Placement, St
 }
 
 /// What `atom` bonds through in a join: itself, or the atom a selected
-/// hydrogen is bonded to (the hydrogen going).
-fn join_end(molecule: &Molecule, neighbors: &[Vec<usize>], known: &KnownOrders, pairs: &[(usize, usize)], atom: usize, order: f64, view: View) -> (usize, Option<usize>) {
+/// hydrogen is bonded to (the hydrogen going). An atom with no room gives
+/// up the hydrogen pointing most toward `partner` (the other atom of the
+/// join), so the new bond runs between them as they are seen.
+fn join_end(molecule: &Molecule, neighbors: &[Vec<usize>], known: &KnownOrders, pairs: &[(usize, usize)], atom: usize, partner: usize, order: f64) -> (usize, Option<usize>) {
     if molecule.atomic_numbers[atom] == 1 && neighbors[atom].len() == 1 {
         return (neighbors[atom][0], Some(atom));
     }
-    (atom, give_up_hydrogen(molecule, pairs, known, atom, order, view))
+    let toward = (molecule.positions[partner] - molecule.positions[atom]).as_dvec3().normalize_or_zero();
+    (atom, give_up_hydrogen(molecule, pairs, known, atom, order, toward))
+}
+
+/// The two atoms a join bonds: each selected atom, or the atom a selected
+/// hydrogen is on.
+pub fn join_ends(molecule: &Molecule, a: usize, b: usize) -> (usize, usize) {
+    let pairs: Vec<(usize, usize)> = molecule.bonds.iter().map(|x| (x.atom_a, x.atom_b)).collect();
+    let neighbors = neighbor_lists(molecule.atomic_numbers.len(), &pairs);
+    let end = |i: usize| if molecule.atomic_numbers.get(i) == Some(&1) && neighbors[i].len() == 1 { neighbors[i][0] } else { i };
+    (end(a), end(b))
 }
 
 /// Joins `a` and `b` by a bond of `order`. A selected hydrogen goes and its
@@ -714,8 +726,8 @@ pub fn join(molecule: &Molecule, a: usize, b: usize, order: BondOrder, view: Vie
     let pairs: Vec<(usize, usize)> = molecule.bonds.iter().map(|x| (x.atom_a, x.atom_b)).collect();
     let neighbors = neighbor_lists(n, &pairs);
     let known = known_orders(molecule);
-    let (host_a, gone_a) = join_end(molecule, &neighbors, &known, &pairs, a, order.value(), view);
-    let (host_b, gone_b) = join_end(molecule, &neighbors, &known, &pairs, b, order.value(), view);
+    let (host_a, gone_a) = join_end(molecule, &neighbors, &known, &pairs, a, b, order.value());
+    let (host_b, gone_b) = join_end(molecule, &neighbors, &known, &pairs, b, a, order.value());
     if host_a == host_b {
         return Err("These two hydrogens are on the same atom.".into());
     }

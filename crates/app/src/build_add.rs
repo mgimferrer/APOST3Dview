@@ -438,10 +438,30 @@ impl App {
 
     /// A bond between the two selected atoms (B).
     pub(crate) fn bond_selected_atoms(&mut self) {
-        self.edit(|s| match *s.selected_atoms.as_slice() {
-            [a, b] => apost3dview_build::add_bond(&s.molecule, a, b).map(Edited::Changed),
+        let mut ends = None;
+        let done = self.edit(|s| match *s.selected_atoms.as_slice() {
+            [a, b] => {
+                ends = Some((a, b));
+                apost3dview_build::add_bond(&s.molecule, a, b).map(Edited::Changed)
+            }
             _ => Err("Select two atoms to bond.".into()),
         });
+        if done && let Some((a, b)) = ends {
+            self.select_new_bond(a, b);
+            self.show_status("Bonded: 1, 2 or 3 sets its order");
+        }
+    }
+
+    /// After B or J: the new bond between `a` and `b` is the selection, so
+    /// 1, 2, 3 (or the Bond order buttons) set its order at once.
+    fn select_new_bond(&mut self, a: usize, b: usize) {
+        let Some(active) = self.active_structure else { return };
+        let structure = &mut self.structures[active];
+        let Some(index) = structure.molecule.bonds.iter().position(|x| (x.atom_a == a && x.atom_b == b) || (x.atom_a == b && x.atom_b == a)) else { return };
+        structure.selected_atoms.clear();
+        structure.selected_bonds.clear();
+        structure.selected_bonds.push(index);
+        self.rebuild_highlights();
     }
 
     /// Joins the two selected atoms (J): a selected hydrogen goes and its
@@ -451,16 +471,27 @@ impl App {
         let view = self.view_directions();
         let order = self.build.add.order;
         let mut ring = false;
+        let mut ends = None;
         let done = self.edit(|s| match *s.selected_atoms.as_slice() {
             [a, b] => {
                 let pairs: Vec<(usize, usize)> = s.molecule.bonds.iter().map(|x| (x.atom_a, x.atom_b)).collect();
                 ring = apost3dview_build::Graph::new(s.molecule.atomic_numbers.len(), pairs).piece(a).contains(&b);
-                apost3dview_build::join(&s.molecule, a, b, order, view).map(Edited::Changed)
+                let (x, y) = apost3dview_build::join_ends(&s.molecule, a, b);
+                let placement = apost3dview_build::join(&s.molecule, a, b, order, view)?;
+                ends = placement.atom_map[x].zip(placement.atom_map[y]);
+                Ok(Edited::Changed(placement))
             }
             _ => Err("Select two atoms to join: two hydrogens (they go), or two atoms.".into()),
         });
         if done {
-            self.show_status(if ring { "Ring closed: Clean (C) or Rebuild (Shift+C) gives it its shape" } else { "Joined" });
+            if let Some((x, y)) = ends {
+                self.select_new_bond(x, y);
+            }
+            self.show_status(if ring {
+                "Ring closed: Clean (C) or Rebuild (Shift+C) gives it its shape. 1, 2 or 3 sets the new bond's order"
+            } else {
+                "Joined: 1, 2 or 3 sets the new bond's order"
+            });
         }
     }
 

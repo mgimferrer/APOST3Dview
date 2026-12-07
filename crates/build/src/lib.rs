@@ -24,7 +24,7 @@ pub use internal::{
 };
 pub use library::{group_from_xyz, group_to_xyz, library, parse_library, write_library, LibraryEntry, Tab};
 pub use place::{
-    add_hydrogens, bond_length, change_element_adjusting, element_fragment, element_fragment_with, fix_hydrogens, free_direction, group_from_selection, join, known_orders, place, set_bond_order, set_bond_orders, add_bond,
+    add_hydrogens, bond_length, change_element_adjusting, element_fragment, element_fragment_with, fix_hydrogens, free_direction, group_from_selection, join, join_ends, known_orders, place, set_bond_order, set_bond_orders, add_bond,
     takes_order, usual_valence, Attachment, Fragment, FragmentKind, KnownOrders, Placement, Site, View,
 };
 pub use metal::{ligand_options, metal_donor_length, Coordination, LigandChoice, LigandOptions, MetalShape};

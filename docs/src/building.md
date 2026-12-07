@@ -90,7 +90,9 @@ Click a bond to select it, then press <kbd>1</kbd>, <kbd>2</kbd>, <kbd>3</kbd> o
 With two atoms selected:
 
 - **Bond (B)**, or <kbd>B</kbd>: a bond between them. Nothing moves.
-- **Join (J)**, or <kbd>J</kbd>: two hydrogens go and their atoms bond (two benzenes give biphenyl); two other atoms each give up a hydrogen to make room. When they are on two separate pieces, the smaller piece moves into place, at the typical bond length, turned where it has the most room, as an added group would. When they are on the same piece, a ring closes where it is: then **Clean (C)** or **Rebuild (Shift+C)** gives it its shape. The bond has the order chosen under **Bond:** in the Add section.
+- **Join (J)**, or <kbd>J</kbd>: two hydrogens go and their atoms bond (two benzenes give biphenyl); two other atoms each give up a hydrogen to make room, the one facing the other atom, so the new bond runs between them as you see them. When they are on two separate pieces, the smaller piece moves into place, at the typical bond length, turned where it has the most room, as an added group would. When they are on the same piece, a ring closes where it is: then **Clean (C)** or **Rebuild (Shift+C)** gives it its shape. The bond has the order chosen under **Bond:** in the Add section.
+
+After **Bond (B)** or **Join (J)** the new bond is selected, so <kbd>1</kbd>, <kbd>2</kbd> or <kbd>3</kbd> right away changes its order, with the hydrogens following: two methyl groups joined give ethane, then <kbd>2</kbd> ethylene.
 
 ## Setting a distance, an angle or a dihedral
 
