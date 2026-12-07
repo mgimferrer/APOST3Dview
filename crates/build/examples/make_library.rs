@@ -570,6 +570,57 @@ fn chelate_five(donor: u32, linker: u32, group: &Fragment) -> Fragment {
 
 /// Prints how a composed ligand sits on its metal: donor distances and
 /// angles, and the closest non-bonded contact to the metal.
+/// An N-H on every amine N of a ligand that has fewer than three bonds,
+/// pointing away from its neighbours and the metal (sp3, as when bound).
+fn amine_hydrogens(mut f: Fragment) -> Fragment {
+    let metal = f.coordination.as_ref().map(|c| c.metal);
+    let n = f.atomic_numbers.len();
+    for a in 0..n {
+        if f.atomic_numbers[a] != 7 {
+            continue;
+        }
+        let neighbours: Vec<usize> = f.bonds.iter().filter_map(|&(x, y, _)| if x == a { Some(y) } else if y == a { Some(x) } else { None }).collect();
+        if neighbours.len() >= 3 {
+            continue;
+        }
+        let mut directions: Vec<Vec3> = neighbours.iter().map(|&b| (f.positions[b] - f.positions[a]).normalize()).collect();
+        if let Some(m) = metal {
+            directions.push((m - f.positions[a]).normalize());
+        }
+        let mut away = -directions.iter().copied().sum::<Vec3>();
+        // N, its carbons and the metal nearly in one plane (a flat
+        // macrocycle): out of the plane, up and down in turn round the ring.
+        if away.length() < 0.5 && directions.len() >= 2 {
+            let normal = directions[0].cross(directions[1]).normalize();
+            let k = f.atomic_numbers[..a].iter().filter(|&&z| z == 7).count();
+            away = if k % 2 == 0 { normal } else { -normal };
+        }
+        let h = f.atomic_numbers.len();
+        f.atomic_numbers.push(1);
+        f.positions.push(f.positions[a] + away.normalize() * 1.01);
+        f.bonds.push((a, h, Some(BondOrder::Single)));
+    }
+    f
+}
+
+/// dmgH2 to dmgH-: the first O-H hydrogen goes.
+fn one_oxime_proton_removed(mut f: Fragment) -> Fragment {
+    let z = f.atomic_numbers.clone();
+    let h = f
+        .bonds
+        .iter()
+        .find_map(|&(a, b, _)| if z[a] == 8 && z[b] == 1 { Some(b) } else if z[b] == 8 && z[a] == 1 { Some(a) } else { None })
+        .expect("dmgH2 has an O-H");
+    f.atomic_numbers.remove(h);
+    f.positions.remove(h);
+    let shift = |i: usize| if i > h { i - 1 } else { i };
+    f.bonds = f.bonds.iter().filter(|&&(a, b, _)| a != h && b != h).map(|&(a, b, o)| (shift(a), shift(b), o)).collect();
+    if let Some(c) = f.coordination.as_mut() {
+        c.donors = c.donors.iter().map(|d| d.iter().map(|&i| shift(i)).collect()).collect();
+    }
+    f
+}
+
 fn report(key: &str, f: &Fragment) {
     let c = f.coordination.as_ref().unwrap();
     let centres: Vec<Vec3> = c.donors.iter().map(|d| d.iter().map(|&a| f.positions[a]).sum::<Vec3>() / d.len() as f32 - c.metal).collect();
@@ -832,7 +883,7 @@ fn main() {
         ("terpy", "terpy", "2,2':6',2''-Terpyridine", "terpyridine pincer tridentate NNN mer", "ligands/tridentate/terpyridine"),
         ("tp", "Tp", "Hydrotris(pyrazolyl)borate", "scorpionate tridentate fac", "ligands/tridentate/tp-scorpionate"),
         ("tacn", "tacn", "1,4,7-Triazacyclononane", "tridentate fac macrocycle", "ligands/tridentate/tacn-147-triazacyclononane"),
-        ("triphos", "triphos", "Triphos", "1,1,1-tris(diphenylphosphinomethyl)ethane tridentate fac phosphine", "ligands/tridentate/triphos"),
+        ("triphos", "triphos", "Triphos, PhP(CH2CH2PPh2)2", "bis(2-diphenylphosphinoethyl)phenylphosphine linear triphos tridentate phosphine", "ligands/tridentate/triphos"),
         ("porphine", "porph", "Porphinato", "porphyrin porphine tetradentate macrocycle", "ligands/tetradentate/porphin"),
         ("phthalocyanine", "Pc", "Phthalocyaninato", "phthalocyanine tetradentate macrocycle", "ligands/tetradentate/phthalocyanine"),
         ("salen", "salen", "Salen", "N,N'-bis(salicylidene)ethylenediamine tetradentate", "ligands/tetradentate/salen"),
@@ -841,9 +892,14 @@ fn main() {
     ] {
         // Avogadro's dppe is broken (P-C 1.55, P-P 2.53 A): composed here
         // instead. Its triphos has phenyl H's at the metal: tidied.
+        // Avogadro's tacn, cyclam and cyclen have no N-H (they would be
+        // amides), and its dmgH is the neutral dmgH2.
         let (f, source) = match key {
             "dppe" => (chelate_five(15, 6, &phenyl), composed.to_string()),
             "triphos" => (tidied(multi(path)), format!("{}, tidied with clean", avo(path))),
+            "tacn" => (tidied(amine_hydrogens(multi(path))), format!("{}, N-H added, tidied with clean", avo(path))),
+            "cyclam" | "cyclen" => (amine_hydrogens(multi(path)), format!("{}, N-H added", avo(path))),
+            "dmg" => (one_oxime_proton_removed(multi(path)), format!("{}, one O-H removed (dmgH-)", avo(path))),
             _ => (multi(path), avo(path)),
         };
         if key == "dppe" {

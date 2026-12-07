@@ -9,6 +9,7 @@
 
 pub mod atoms;
 pub mod clean;
+pub mod depiction;
 pub mod place;
 pub mod internal;
 pub mod library;
@@ -18,6 +19,7 @@ pub mod sides;
 pub mod symmetry;
 
 pub use atoms::{change_element, delete_atoms, Deleted};
+pub use depiction::{depiction, section, Binding, DepictedAtom, Depiction, GROUP_SECTIONS, LIGAND_SECTIONS, PI_SECTION};
 pub use clean::{clean, guess_bond_orders, is_metal, CleanOptions, Cleaned, KeptSymmetry};
 pub use internal::{
     angle_degrees, center, dihedral_degrees, distance, rotate_about_bond, set_angle, set_dihedral, set_distance, transform_atoms, translate, EditError, Moves,
