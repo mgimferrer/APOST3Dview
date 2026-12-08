@@ -14,6 +14,7 @@ pub(crate) mod column;
 mod coordinates;
 mod export;
 mod frames;
+mod library_panel;
 mod measure;
 mod molecule;
 mod surfaces;

@@ -28,7 +28,7 @@ The **Add** section at the top of the Build window works like GaussView or Chemc
 
 ![tBu picked, the pointer on a hydrogen of ethane: the tBu is drawn in blue outlines where it would go, and the status bar says "Click to replace H5 by tBu"](images/build-add.png)
 
-1. Pick an element (H, C, N, ... or any element in **Table…**) or a group from the tabs: **Groups** (CH3, tBu, Ph, Mes, Dipp, OMe, NMe2, NO2, CF3, COOMe, OTf, SiMe3, PPh2, ...), **Rings** (cyclohexyl, naphthyl, pyridyl, adamantyl, ...), **Ligands** (CO, NO, NH3, py, MeCN, PMe3, PPh3, PCy3, PtBu3, P(OMe)3, isocyanides, the carbenes IMe, ItBu, IMes, IPr, SIMes, SIPr and cAAC, chelates, pincers, tripodal and macrocyclic ligands and η ligands: see [Ligands on metals](#ligands-on-metals)), **Molecules** (water, benzene, solvents, ...) and **Mine** (your own groups). Or type part of a name in the find field (<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>F</kbd>): "carbene", "phosphine", "Dipp". Hover over a button for its full name and where its coordinates come from.
+1. Pick an element (H, C, N, ... or any element in **Table…**), or a group from one of the categories under the elements: **Groups**, **Rings**, **Ligands**, **Molecules** and **Mine** (your own groups). The categories start closed. Clicking one opens its panel beside the Build window, with every entry drawn (see [The library panel](#the-library-panel) below); clicking an entry picks it and closes the panel. Or type part of a name in the find field (<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>F</kbd>): "carbene", "phosphine", "Dipp", "η5"; the panel opens with what matches.
 2. Move the pointer over the molecule. Before you click, the view shows in blue outlines where the new atoms would go, the atom under the pointer is ringed, and the status bar says exactly what a click will do, for example "Click to replace H5 by tBu".
 3. Click. It is one edit (made in the copy, undone with <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>Z</kbd>), and the new atoms are left selected, so **Turn about**, dragging or <kbd>C</kbd> act on them right away.
 
@@ -43,6 +43,20 @@ What a click does depends on where:
 The new bond has the typical length for its two atoms (the same table **Clean (C)** uses), and the group is turned about it to where it has the most room, which also makes it staggered. Nothing else moves: <kbd>C</kbd> tidies everything when you want it.
 
 On a metal, what is picked goes on one of the metal's free sites: see the next section.
+
+### The library panel
+
+![The Ligands panel beside the Build window, in sections, with the card of 2,2'-bipyridine: its drawing, κ²N,N′ · L₂ · neutral](images/build-library.png)
+
+The panel shows a category's entries as tiles, each with a drawing of the entry and its short name under it. It is not a window: it closes when you pick something, press <kbd>Esc</kbd>, click the category again or click anywhere outside it and the Build window (that click does nothing else). It covers the view, not the windows. Whatever is picked stays picked after it closes.
+
+- **Recent** comes first: the last eight entries you picked, kept between sessions on this computer.
+- **Groups** and **Ligands** are in sections. Groups: Alkyl, Aryl, Alkenyl, alkynyl, cyano, Carbonyl, O, N, S and Si, B, P (by the atom that bonds and what is on it). Ligands: Carbon donors, Carbenes, Nitrogen donors, Phosphorus donors, Oxygen and sulfur donors, Anionic, Bidentate, Pincers (mer), Facial tridentate, Tetradentate and macrocycles and π ligands (by how many atoms bind, and how).
+- The drawing shows where an entry binds. Blue marks the donor atoms (a halo on each) or the ring or double bond of an η ligand (a filled face). The metal is a grey M with an arrow from each neutral donor (an L donor, a lone pair), a plain line from each anionic one (an X donor: the O⁻ of acac, the N⁻ of a porphyrin) and a dashed line from the centre of an η ring. A group ends in a wavy bond where it goes on. Aromatic rings are drawn with a circle; formal charges where they sit (the N⁺ and O⁻ of a nitro group, the B⁻ of Tp).
+- The corner of a ligand's tile says how it binds: κC, κ²N,N′, κ³P,N,P′ (the atoms that bind, primed when they are the same element), η⁵, η²:η².
+- Pointing at a tile shows its card: the drawing large, the full name, how it binds with its type in the covalent bond classification (L for a neutral two-electron donor, X for an anionic one: CO is L, acac LX, Cp L₂X, a porphyrin L₂X₂) and its charge as a free ligand, and where its coordinates come from.
+
+Everything in a drawing is worked out from the entry itself, the same atoms and bonds the builder places, so a drawing can't show something other than what you get. The 2D layouts are made once from each entry by RDKit, when the library is written; your own groups are drawn flat from their 3D shape. A test checks every entry: its drawing has exactly its atoms, marks the donors the builder uses, and the common ligands come out with their known κ or η, L/X type and charge.
 
 **Bond:** **single (1)**, **double (2)** or **triple (3)** says what bond an element is added with, and stays chosen like the element: with C, a click on a hydrogen gives CH3, =CH2 or ≡CH; with N, NH2, =NH or ≡N; with O, OH or =O. The atom it goes on gives up the hydrogens it no longer has room for, and its remaining hydrogens take its new shape (a CH3 becoming =CH- turns flat); its heavy neighbours never move. The status bar says so before the click ("Click to replace H4 by =CH2 (its atom gives up 1 more H)"), and says why when the element makes no such bond (O makes no triple bond). On a metal nothing is given up: an oxo (=O), imido or alkylidene ligand bonds as it is. A lone hydrogen added to a full atom doesn't replace anything: it protonates (H3O+, NH4+).
 
@@ -71,13 +85,13 @@ Chelates, pincers, tripodal and macrocyclic ligands are moved as one rigid piece
 
 Metal-donor lengths are the covalent radii's, shortened where the radii are known to be long: carbonyls, cyanides and isocyanides by 0.25 Å (Fe-CO 1.83 Å), carbenes by 0.12, other carbon donors by 0.10, phosphorus by 0.15, sulfur and halides by 0.05, the ring atoms of η ligands by 0.05 (Fe-C 2.03 Å in ferrocene, the rings 1.63 Å from Fe). Low-spin radii are used for Mn, Fe and Co. These are starting values: set a distance, or Clean with **Ideal** metals, when it matters.
 
-The Ligands tab holds, besides the one-site ligands: bpy, phen, en, tmeda, acac, oxalate, dmgH, 8-quinolinolate, a dithiolate, dmpe and dppe; the pincers terpy, PNP (iPr and tBu), PCP (tBu), POCOP (tBu), NCN, a bis(imino)pyridine (Dipp) and a CNC bis(NHC)pyridine (Dipp); Tp, tacn and triphos; porphine, phthalocyanine, salen, cyclam and cyclen; and Cp, Cp*, indenyl, benzene, C6Me6, p-cymene, ethylene, acetylene, allyl, butadiene, COD, C7H7 and COT. Ligands that bond through a deprotonated C or O (PCP, NCN, acac) come without that hydrogen.
+The Ligands category holds, besides the one-site ligands: bpy, phen, en, tmeda, acac, oxalate, dmgH, 8-quinolinolate, a dithiolate, dmpe and dppe; the pincers terpy, PNP (iPr and tBu), PCP (tBu), POCOP (tBu), NCN, a bis(imino)pyridine (Dipp) and a CNC bis(NHC)pyridine (Dipp); Tp and tacn (facial) and the linear triphos, PhP(CH2CH2PPh2)2; porphine, phthalocyanine, salen, cyclam and cyclen; and Cp, Cp*, indenyl, benzene, C6Me6, p-cymene, ethylene, acetylene, allyl, butadiene, COD, C7H7 and COT. Ligands that bond through a deprotonated C or O (PCP, NCN, acac) come without that hydrogen.
 
 **Add hydrogens** gives the selected atoms (all atoms when none is selected) the hydrogens their usual valence asks for, and **Remove hydrogens** removes theirs. **Mirror** makes the mirror image, reflected left to right as seen: the other enantiomer. **New molecule** starts a new structure, without a file, from what is picked (methane with **Select**), so you can build from nothing; it is written into sessions like an unsaved copy.
 
 ### Your own groups
 
-Select the atoms of a group in any structure, for example a ligand from a calculation. Exactly one bond must leave the selection: it says where the group bonds. Under **Mine**, type a name, tick **Ligand** if it should be listed with the ligands, and click **Save selection as a group**. It is saved as an .xyz file in the settings folder (**Open groups folder** shows it: copy the files to share them) and appears under **Mine**, with × to delete it.
+Select the atoms of a group in any structure, for example a ligand from a calculation. Exactly one bond must leave the selection: it says where the group bonds. Open **Mine**: under its tiles, type a name, tick **Ligand** if it should be listed with the ligands, and click **Save selection as a group**. It is saved as an .xyz file in the settings folder (**Open groups folder** shows it: copy the files to share them) and appears under **Mine**, drawn flat from its shape, with × to delete it.
 
 ### Where the groups come from
 

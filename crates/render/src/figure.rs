@@ -14,13 +14,17 @@ use apost3dview_core::{atomic_number_from_symbol, element_data};
 
 use crate::colormap::{draw_legend_at, Legend};
 
+/// The caption font, Arimo (SIL OFL 1.1). Also the app's fallback for
+/// characters its own font lacks (′, ⁻).
+pub const ARIMO_REGULAR: &[u8] = include_bytes!("../assets/fonts/Arimo-Regular.ttf");
+
 fn caption_font(bold: bool) -> &'static fontdue::Font {
     static REGULAR: OnceLock<fontdue::Font> = OnceLock::new();
     static BOLD: OnceLock<fontdue::Font> = OnceLock::new();
     let (cell, bytes): (&OnceLock<fontdue::Font>, &[u8]) = if bold {
         (&BOLD, include_bytes!("../assets/fonts/Arimo-Bold.ttf"))
     } else {
-        (&REGULAR, include_bytes!("../assets/fonts/Arimo-Regular.ttf"))
+        (&REGULAR, ARIMO_REGULAR)
     };
     cell.get_or_init(|| fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()).expect("the bundled Arimo font is valid"))
 }

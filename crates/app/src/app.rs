@@ -224,6 +224,15 @@ impl App {
         // windows' sizes and states is dropped, and nothing is saved anymore
         // (`persist_egui_memory`).
         cc.egui_ctx.memory_mut(|memory| memory.data.clear());
+        // Arimo, last: only for characters egui's own fonts lack (the
+        // primes of κ²N,N′, a superscript minus). Text it can already draw
+        // is drawn as before.
+        let mut fonts = egui::FontDefinitions::default();
+        fonts.font_data.insert("arimo".into(), Arc::new(egui::FontData::from_static(apost3dview_render::ARIMO_REGULAR)));
+        for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+            fonts.families.entry(family).or_default().push("arimo".into());
+        }
+        cc.egui_ctx.set_fonts(fonts);
 
         Self {
             // No perspective by default, as in most figures of papers.
@@ -268,7 +277,12 @@ impl App {
             toasts: Vec::new(),
             surfaces: Default::default(),
             apost: Default::default(),
-            build: Default::default(),
+            build: {
+                // Recent picks beside the recent files (in memory in tests).
+                let mut build = crate::build::BuildArea::default();
+                build.add.load_recent(options.recent_file.as_ref().map(|p| p.with_file_name("library-recent.txt")));
+                build
+            },
             features: crate::features::Features::load(options.features_file.clone()),
             recent: crate::recent::RecentFiles::load(options.recent_file.clone()),
             windows_to_expand: Vec::new(),

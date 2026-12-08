@@ -187,7 +187,9 @@ impl App {
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) && !atom_dragging {
             // In the Build window, Esc first closes the Symmetrize list,
             // then puts back Select.
-            if self.build.symmetrize.is_some() {
+            if self.building() && self.library_open() {
+                self.close_library();
+            } else if self.build.symmetrize.is_some() {
                 self.close_symmetrize();
             } else if self.building() && self.build.add.tool != crate::build_add::Tool::Select {
                 self.pick_tool(crate::build_add::Tool::Select);
@@ -241,7 +243,11 @@ impl App {
         } else {
             self.build.add.plan = None;
         }
-        if adding && response.clicked() {
+        // While the library panel is open a press in the view only closes it
+        // (`show_library_panel`): nothing is added or selected.
+        let panel_open = self.building() && self.build.add.panel_rect.is_some();
+        if panel_open {
+        } else if adding && response.clicked() {
             self.apply_add_plan();
         } else if response.clicked()
             && let Some(pos) = response.interact_pointer_pos()

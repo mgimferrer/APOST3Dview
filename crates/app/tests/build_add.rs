@@ -87,7 +87,12 @@ fn a_group_replaces_the_hydrogen_under_the_pointer() {
     let mut harness = ethane();
     let before = harness.state_mut().render_image(320, 240);
     open_build(&mut harness);
+    // The categories start closed: Groups opens its panel, a pick closes it.
+    assert!(harness.query_by_label("tBu").is_none(), "nothing listed before a category is opened");
+    click(&mut harness, "Groups");
+    harness.query_by_label("Alkyl").expect("the Groups panel, in sections");
     click(&mut harness, "tBu");
+    assert!(harness.query_by_label("Alkyl").is_none(), "the panel closes on a pick");
     let (h, at) = leftmost(&harness, 1);
     hover(&mut harness, at);
     let hint = harness.state().build_add_hint().expect("a hint while hovering");

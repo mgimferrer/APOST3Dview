@@ -41,7 +41,8 @@ pub(crate) struct AddState {
     /// The order of the bond an element is added with (kept, as the
     /// element is): =CH2 with C and double.
     pub(crate) order: BondOrder,
-    pub(crate) tab: Tab,
+    /// The category whose panel is open (none when the Build window opens).
+    pub(crate) tab: Option<Tab>,
     pub(crate) find: String,
     /// Changing an element leaves its hydrogens as they are (the
     /// "Adjust hydrogens" box unticked).
@@ -65,14 +66,27 @@ pub(crate) struct AddState {
     pub(crate) marker: Option<usize>,
     /// Where own groups are kept, when not the settings folder (tests).
     pub(crate) folder: Option<PathBuf>,
+    /// The entries picked last, newest first (the panel's Recent row), and
+    /// where they are kept (`None`: in memory, as in tests).
+    pub(crate) recent: Vec<String>,
+    pub(crate) recent_store: Option<PathBuf>,
+    /// Each entry's drawing and section, made once.
+    pub(crate) drawings: std::collections::HashMap<String, std::sync::Arc<(apost3dview_build::Depiction, &'static str)>>,
+    /// Where the Build window and the library panel were last drawn (the
+    /// panel goes beside the window; a press elsewhere closes it).
+    pub(crate) window_rect: Option<egui::Rect>,
+    pub(crate) panel_rect: Option<egui::Rect>,
 }
+
+/// How many entries the Recent row keeps.
+pub(crate) const RECENT_PICKS: usize = 8;
 
 impl Default for AddState {
     fn default() -> Self {
         Self {
             tool: Tool::Select,
             order: BondOrder::Single,
-            tab: Tab::Groups,
+            tab: None,
             find: String::new(),
             keep_hydrogens: false,
             own: None,
@@ -85,6 +99,36 @@ impl Default for AddState {
             arrangement: 0,
             marker: None,
             folder: None,
+            recent: Vec::new(),
+            recent_store: None,
+            drawings: std::collections::HashMap::new(),
+            window_rect: None,
+            panel_rect: None,
+        }
+    }
+}
+
+impl AddState {
+    /// The Recent row kept at `store` (the settings folder's
+    /// library-recent.txt), or kept in memory.
+    pub(crate) fn load_recent(&mut self, store: Option<PathBuf>) {
+        self.recent = store
+            .as_deref()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .map(|t| t.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).take(RECENT_PICKS).collect())
+            .unwrap_or_default();
+        self.recent_store = store;
+    }
+
+    fn remember(&mut self, key: &str) {
+        self.recent.retain(|k| k != key);
+        self.recent.insert(0, key.to_string());
+        self.recent.truncate(RECENT_PICKS);
+        if let Some(store) = &self.recent_store {
+            if let Some(dir) = store.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let _ = std::fs::write(store, self.recent.iter().map(|k| format!("{k}\n")).collect::<String>());
         }
     }
 }
@@ -204,6 +248,38 @@ impl App {
             self.build.add.own = Some(self.groups_folder().map(|dir| load_own_groups(&dir)).unwrap_or_default());
         }
         library().iter().cloned().chain(self.build.add.own.clone().unwrap_or_default()).collect()
+    }
+
+    /// The library panel is open: a category is, or something is typed in
+    /// Find.
+    pub(crate) fn library_open(&self) -> bool {
+        self.build.add.tab.is_some() || !self.build.add.find.trim().is_empty()
+    }
+
+    /// Closes the library panel (Esc, a press elsewhere, a pick).
+    pub(crate) fn close_library(&mut self) {
+        self.build.add.tab = None;
+        self.build.add.find.clear();
+    }
+
+    /// Picks a library entry from the panel: it stays picked, joins Recent,
+    /// and the panel closes.
+    pub(crate) fn pick_entry(&mut self, key: &str) {
+        self.pick_tool(Tool::Entry(key.to_string()));
+        self.build.add.remember(key);
+        self.close_library();
+    }
+
+    /// An entry's drawing and section, made the first time it is shown.
+    pub(crate) fn drawing(&mut self, entry: &LibraryEntry) -> std::sync::Arc<(apost3dview_build::Depiction, &'static str)> {
+        if let Some(d) = self.build.add.drawings.get(&entry.key) {
+            return std::sync::Arc::clone(d);
+        }
+        let depiction = apost3dview_build::depiction(entry);
+        let section = apost3dview_build::section(entry, &depiction);
+        let d = std::sync::Arc::new((depiction, section));
+        self.build.add.drawings.insert(entry.key.clone(), std::sync::Arc::clone(&d));
+        d
     }
 
     fn entry(&mut self, key: &str) -> Option<LibraryEntry> {
@@ -615,8 +691,9 @@ impl App {
         match std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, group_to_xyz(&entry))) {
             Ok(()) => {
                 self.build.add.own = None;
+                self.build.add.drawings.retain(|k, _| !k.starts_with("mine:"));
                 self.build.add.group_name.clear();
-                self.build.add.tab = Tab::Mine;
+                self.build.add.tab = Some(Tab::Mine);
                 self.show_status(format!("{name} saved: it is under Mine"));
             }
             Err(err) => self.show_warning(format!("Could not save {}: {err}", path.display())),
@@ -633,6 +710,7 @@ impl App {
             self.pick_tool(Tool::Select);
         }
         self.build.add.own = None;
+        self.build.add.drawings.retain(|k, _| !k.starts_with("mine:"));
     }
 
     /// Where own groups are kept.
@@ -793,6 +871,7 @@ impl App {
     pub fn set_groups_folder(&mut self, dir: PathBuf) {
         self.build.add.folder = Some(dir);
         self.build.add.own = None;
+        self.build.add.drawings.retain(|k, _| !k.starts_with("mine:"));
     }
 
     /// The order elements are added with (1, 2, 3).

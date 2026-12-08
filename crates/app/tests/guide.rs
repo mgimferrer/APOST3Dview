@@ -388,7 +388,15 @@ fn adding_atoms_and_groups() {
     frame(&mut guide, 0.4, 0.25, 2.4);
     guide.state_mut().pan_view(0.9, 0.0);
     settle(&mut guide);
+    // The categories start closed; Groups opens its panel, in sections, and
+    // a pick closes it.
+    assert!(guide.query_by_label("tBu").is_none());
+    click(&mut guide, "Groups");
+    for label in ["Alkyl", "Aryl", "Alkenyl, alkynyl, cyano", "Carbonyl", "O, N, S", "Si, B, P", "Esc closes"] {
+        sees(&guide, label);
+    }
     click(&mut guide, "tBu");
+    assert!(guide.query_by_label("Alkyl").is_none(), "the panel closed");
     sees_text(&guide, "tBu picked");
     // The pointer on a hydrogen in front, on the left.
     let z = guide.state().atomic_numbers();
@@ -430,6 +438,21 @@ fn adding_atoms_and_groups() {
     }
     for label in ["bpy", "acac", "terpy", "PCP-tBu", "NCN", "Tp", "porph", "Cp", "Cp*", "COD"] {
         sees(&guide, label);
+    }
+    for label in ["Carbon donors", "Carbenes", "Nitrogen donors", "Phosphorus donors", "Oxygen and sulfur donors", "Anionic", "Bidentate", "Pincers (mer)", "Facial tridentate", "Tetradentate and macrocycles", "\u{3c0} ligands", "Recent"] {
+        sees(&guide, label);
+    }
+    // bpy's card, for the picture.
+    guide.query_by_label("bpy").unwrap().scroll_to_me();
+    guide.run_steps(4);
+    let bpy = guide.query_by_label("bpy").unwrap().rect().center();
+    guide.event(egui::Event::PointerMoved(egui::pos2(bpy.x as f32, bpy.y as f32)));
+    guide.run_steps(12);
+    sees_text(&guide, "\u{3ba}\u{b2}N,N\u{2032} \u{b7} L\u{2082} \u{b7} neutral");
+    if let Some(dir) = images_dir() {
+        let image = guide.render().expect("render");
+        let height = image.height() * 1400 / image.width();
+        save(&dir, "build-library", &image::imageops::resize(&image, 1400, height, image::imageops::FilterType::Lanczos3));
     }
     click(&mut guide, "Molecules");
     sees(&guide, "H2O");

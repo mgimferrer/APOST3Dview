@@ -4,7 +4,7 @@
 //!
 //! Area: Build (see `areas.rs`).
 
-use apost3dview_build::{LibraryEntry, Tab};
+use apost3dview_build::Tab;
 use apost3dview_core::{element_data, BondOrder};
 use egui::RichText;
 
@@ -76,27 +76,18 @@ impl App {
                     }
                 }
             });
+            // The categories: none open at first; a click opens its panel
+            // beside the window (a second click, Esc or a pick closes it).
             let entries = self.add_entries();
-            let query = self.build.add.find.trim().to_lowercase();
-            if query.is_empty() {
-                ui.horizontal_wrapped(|ui| {
-                    for tab in Tab::ALL {
-                        ui.selectable_value(&mut self.build.add.tab, tab, tab_title(tab));
+            ui.horizontal_wrapped(|ui| {
+                for tab in Tab::ALL {
+                    let open = self.build.add.tab == Some(tab) && self.build.add.find.trim().is_empty();
+                    if ui.selectable_label(open, tab_title(tab)).on_hover_text(tab_hint(tab)).clicked() {
+                        self.build.add.find.clear();
+                        self.build.add.tab = if open { None } else { Some(tab) };
                     }
-                });
-                let tab = self.build.add.tab;
-                let shown: Vec<&LibraryEntry> = entries.iter().filter(|e| e.tab == tab || (tab == Tab::Mine && e.key.starts_with("mine:"))).collect();
-                self.show_entry_chips(ui, &shown, &picked, tab == Tab::Mine);
-                if tab == Tab::Mine {
-                    self.show_own_groups(ui, active, shown.is_empty());
                 }
-            } else {
-                let found: Vec<&LibraryEntry> = entries.iter().filter(|e| e.matches(&query)).collect();
-                if found.is_empty() {
-                    ui.label(RichText::new("Nothing found.").weak());
-                }
-                self.show_entry_chips(ui, &found, &picked, false);
-            }
+            });
             // The shape of a metal's ligands, while something that can bond
             // to a metal is picked.
             let has_metal = active.is_some_and(|i| self.structures[i].molecule.atomic_numbers.iter().any(|&z| apost3dview_build::is_metal(z)));
@@ -152,27 +143,7 @@ impl App {
         });
     }
 
-    fn show_entry_chips(&mut self, ui: &mut egui::Ui, entries: &[&LibraryEntry], picked: &Tool, deletable: bool) {
-        let mut delete = None;
-        ui.horizontal_wrapped(|ui| {
-            for entry in entries {
-                let tool = Tool::Entry(entry.key.clone());
-                let on = *picked == tool;
-                let hover = format!("{} ({}), {}", entry.name, tab_title(entry.tab).to_lowercase(), entry.source);
-                if ui.selectable_label(on, &entry.label).on_hover_text(hover).clicked() {
-                    self.pick_tool(if on { Tool::Select } else { tool });
-                }
-                if deletable && ui.small_button("×").on_hover_text(format!("Delete {}", entry.label)).clicked() {
-                    delete = Some(entry.key.clone());
-                }
-            }
-        });
-        if let Some(key) = delete {
-            self.delete_own_group(&key);
-        }
-    }
-
-    fn show_own_groups(&mut self, ui: &mut egui::Ui, active: Option<usize>, none: bool) {
+    pub(crate) fn show_own_groups(&mut self, ui: &mut egui::Ui, active: Option<usize>, none: bool) {
         if none {
             ui.label(RichText::new("No groups of your own yet: select a group bonded to the rest by one bond and save it.").weak().small());
         }
@@ -217,13 +188,24 @@ impl App {
 }
 
 /// A tab's name on its button.
-fn tab_title(tab: Tab) -> &'static str {
+pub(crate) fn tab_title(tab: Tab) -> &'static str {
     match tab {
         Tab::Groups => "Groups",
         Tab::Rings => "Rings",
         Tab::Ligands => "Ligands",
         Tab::Molecules => "Molecules",
         Tab::Mine => "Mine",
+    }
+}
+
+/// What a category holds, on hover.
+fn tab_hint(tab: Tab) -> &'static str {
+    match tab {
+        Tab::Groups => "Groups to put on an atom: alkyl, aryl, carbonyl, O, N, S, Si, B, P",
+        Tab::Rings => "Rings to put on an atom",
+        Tab::Ligands => "Ligands for metals, by how they bind: one donor, chelates, pincers, facial, macrocycles, π ligands",
+        Tab::Molecules => "Whole molecules: water, solvents, small molecules",
+        Tab::Mine => "Your own groups, and saving a selection as one",
     }
 }
 

@@ -47,8 +47,11 @@ impl App {
             ui.separator();
             self.show_symmetry(ui, active);
         });
+        self.build.add.window_rect = response.as_ref().map(|r| r.response.rect);
         self.record_column_window(ctx, ToolWindow::Build, response.map(|r| r.response));
         self.set_window_open(ToolWindow::Build, open);
+        let active = self.active_structure;
+        self.show_library_panel(ctx, active);
     }
 
     /// The copy's name, undo and redo, saving; or, before the first edit,
