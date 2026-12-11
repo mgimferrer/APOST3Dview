@@ -188,7 +188,7 @@ dependencies = [
 
 [[package]]
 name = "apost3dview"
-version = "1.0.1"
+version = "1.1.0-dev"
 dependencies = [
  "apost3dview-build",
  "apost3dview-core",
@@ -214,7 +214,7 @@ dependencies = [
 
 [[package]]
 name = "apost3dview-build"
-version = "1.0.1"
+version = "1.1.0-dev"
 dependencies = [
  "apost3dview-core",
  "glam",
@@ -225,7 +225,7 @@ dependencies = [
 
 [[package]]
 name = "apost3dview-core"
-version = "1.0.1"
+version = "1.1.0-dev"
 dependencies = [
  "faer",
  "glam",
@@ -236,7 +236,7 @@ dependencies = [
 
 [[package]]
 name = "apost3dview-render"
-version = "1.0.1"
+version = "1.1.0-dev"
 dependencies = [
  "apost3dview-core",
  "bytemuck",
