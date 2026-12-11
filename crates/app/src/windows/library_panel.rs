@@ -60,7 +60,8 @@ impl App {
             return;
         }
         let Some(window) = self.build.add.window_rect else { return };
-        let view = self.last_viewport_rect;
+        // The view's area (before it is first drawn: the window's).
+        let view = Some(self.last_viewport_rect).filter(|r| r.is_finite() && r.is_positive()).unwrap_or_else(|| ctx.content_rect());
         let room = window.left() - view.left() - 16.0;
         let width = PANEL_WIDTH.min(room).max(320.0);
         let left = (window.left() - 8.0 - width).max(view.left() + 8.0);

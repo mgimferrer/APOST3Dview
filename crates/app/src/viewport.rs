@@ -49,6 +49,9 @@ impl App {
         let bg_color = crate::util::rgb_to_color32(background);
         ui.painter().rect_filled(rect, 0.0, bg_color);
 
+        // Recorded before anything else: what is placed over the view (the
+        // library panel) needs it also with nothing open.
+        self.last_viewport_rect = rect;
         if self.active_structure.is_none() {
             self.show_empty_state(ui, rect);
             return;
@@ -201,7 +204,6 @@ impl App {
         let aspect_ratio = if rect.height() > 0.0 { rect.width() / rect.height() } else { 1.0 };
         self.last_aspect_ratio = aspect_ratio;
         self.last_viewport_height = rect.height();
-        self.last_viewport_rect = rect;
 
         let mut selection_box = None;
         if let Some(start) = self.box_select_start {

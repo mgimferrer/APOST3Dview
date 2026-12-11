@@ -263,3 +263,15 @@ fn own_groups_are_saved_and_offered() {
     press(&mut harness, at);
     assert_eq!(harness.state().atomic_numbers().len(), 11, "propane from an own methyl");
 }
+
+#[test]
+fn the_library_opens_with_nothing_open() {
+    // At the first start, before any file: the view has never been drawn
+    // with a structure, and the panel still finds its place (it crashed).
+    let mut harness = app_with(Vec::new());
+    open_build(&mut harness);
+    click(&mut harness, "Groups");
+    harness.query_by_label("Alkyl").expect("the Groups panel");
+    click(&mut harness, "Ligands");
+    harness.query_by_label("Carbenes").expect("the Ligands panel");
+}
