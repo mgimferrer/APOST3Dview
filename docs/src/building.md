@@ -104,7 +104,7 @@ Click a bond to select it, then press <kbd>1</kbd>, <kbd>2</kbd>, <kbd>3</kbd> o
 With two atoms selected:
 
 - **Bond (B)**, or <kbd>B</kbd>: a bond between them. Nothing moves.
-- **Join (J)**, or <kbd>J</kbd>: two hydrogens go and their atoms bond (two benzenes give biphenyl); two other atoms each give up a hydrogen to make room, the one facing the other atom, so the new bond runs between them as you see them. When they are on two separate pieces, the smaller piece moves into place, at the typical bond length, turned where it has the most room, as an added group would. When they are on the same piece, a ring closes where it is: then **Clean (C)** or **Rebuild (Shift+C)** gives it its shape. The bond has the order chosen under **Bond:** in the Add section.
+- **Join (J)**, or <kbd>J</kbd>: two hydrogens go and their atoms bond (two benzenes give biphenyl); two other atoms each give up a hydrogen to make room, the one facing the other atom, so the new bond runs between them as you see them. When they are on two separate pieces, the smaller piece moves into place, at the typical bond length, turned where it has the most room, as an added group would. When they are on the same piece, a ring closes where it is: then **Clean (C)** or **Clean from bonds (Shift+C)** gives it its shape. The bond has the order chosen under **Bond:** in the Add section.
 
 After **Bond (B)** or **Join (J)** the new bond is selected, so <kbd>1</kbd>, <kbd>2</kbd> or <kbd>3</kbd> right away changes its order, with the hydrogens following: two methyl groups joined give ethane, then <kbd>2</kbd> ethylene.
 
@@ -151,7 +151,7 @@ While it is on:
 
 Each drag is one edit: the first one makes the copy, and **Undo** takes a whole drag back. While you drag, the status bar says how far the atoms moved or how much they turned, and measurement labels follow the atoms, so you can drag a distance close to what you want by eye and then **Set** it exactly. Over an atom, the pointer becomes a hand.
 
-## Clean and Rebuild
+## Clean and Clean from bonds
 
 **Clean (C)** tidies the geometry from where it is: bond lengths typical for the two elements and the kind of bond (single, aromatic, double or triple, read from how long the bond is now), angles from the atom's electron domains (VSEPR: 180° for two, 120° for three, 109.5° for four, a little less with lone pairs, so water is bent and ammonia pyramidal), flat aromatic and sp2 centres, staggered single bonds, and no atoms on top of each other. It takes milliseconds, and it is a starting geometry for a calculation, not an optimization: the lengths and angles are typical values, not this molecule's.
 
@@ -160,7 +160,7 @@ Each drag is one edit: the first one makes the copy, and **Undo** takes a whole 
 - **Metals:** **Keep as they are** (the default) leaves bond lengths and angles at metals alone, since simple rules describe them poorly. **Ideal** takes metal-ligand lengths from covalent radii and snaps the angles at a metal to the nearest ideal polyhedron (octahedral, tetrahedral, square planar, trigonal bipyramidal), for badly drawn complexes.
 - Under **Advanced**, **Prefer staggered single bonds** can be switched off, to keep a conformation you set on purpose.
 
-**Rebuild (Shift+C)** is for drawings too poor for Clean: everything flat, atoms on top of each other, a ring folded through itself. It builds the structure again from its bonds alone (which atoms are bonded to which) and the handedness of any stereocentre the drawing shows, then cleans it. The coordinates themselves hardly matter, so the bonds must be right: look at them before rebuilding, and fix a missing or extra one with **Create bond** or by hiding it (Molecule window). The result is one sensible conformation, not necessarily the one you meant, and it is placed where the drawing was.
+**Clean from bonds (Shift+C)** is for drawings too poor for Clean: everything flat, atoms on top of each other, a ring folded through itself. It builds the structure again from its bonds alone (which atoms are bonded to which) and the handedness of any stereocentre the drawing shows, then cleans it. The coordinates themselves hardly matter, so the bonds must be right: look at them before using it, and fix a missing or extra one with **Create bond** or by hiding it (Molecule window). The result is one sensible conformation, not necessarily the one you meant, and it is placed where the drawing was.
 
 Both are one edit each, so **Undo** takes them back.
 

@@ -310,7 +310,7 @@ fn rebuild_makes_a_sensible_structure_from_the_bonds() {
     open_build(&mut harness);
     harness.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::C);
     harness.run_steps(3);
-    assert!(toasts(&harness).iter().any(|t| t.starts_with("Rebuilt from the bonds")), "{:?}", toasts(&harness));
+    assert!(toasts(&harness).iter().any(|t| t.starts_with("Cleaned from the bonds alone")), "{:?}", toasts(&harness));
     let p = harness.state().atom_positions();
     assert!((distance(&p, 0, 1) - 1.52).abs() < 0.02, "C-C {}", distance(&p, 0, 1));
     // Three-dimensional now: the hydrogens out of any one plane.

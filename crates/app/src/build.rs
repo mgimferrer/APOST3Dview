@@ -538,12 +538,12 @@ impl App {
             let hidden = s.drawn_hidden_bonds();
             let bonds: Vec<(usize, usize)> = s.molecule.bonds.iter().enumerate().filter(|(k, _)| !hidden.contains(k)).map(|(_, b)| (b.atom_a, b.atom_b)).collect();
             if bonds.is_empty() {
-                return Err("There are no bonds to rebuild from: create them first (or open the structure again).".into());
+                return Err("There are no bonds to clean from: create them first (or open the structure again).".into());
             }
             Ok(Edited::Positions(apost3dview_build::rebuild(&s.molecule.atomic_numbers, &s.molecule.positions, &bonds, 16)))
         });
         if done {
-            self.show_status("Rebuilt from the bonds: check them, and the result, before a calculation");
+            self.show_status("Cleaned from the bonds alone: check them, and the result, before a calculation");
         }
     }
 

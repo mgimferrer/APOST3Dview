@@ -564,7 +564,7 @@ impl App {
                 self.select_new_bond(x, y);
             }
             self.show_status(if ring {
-                "Ring closed: Clean (C) or Rebuild (Shift+C) gives it its shape. 1, 2 or 3 sets the new bond's order"
+                "Ring closed: Clean (C) or Clean from bonds (Shift+C) gives it its shape. 1, 2 or 3 sets the new bond's order"
             } else {
                 "Joined: 1, 2 or 3 sets the new bond's order"
             });

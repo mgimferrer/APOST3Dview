@@ -29,7 +29,7 @@ Only while the [Build window](building.md) is open. Closing it gives every key a
 | Delete the selected atoms | <kbd>Delete</kbd> (or <kbd>Backspace</kbd>), or **Delete selected atoms** |
 | Set a distance, angle or dihedral | Select 2, 3 or 4 atoms, type the value, <kbd>Enter</kbd> or **Set** |
 | Clean the geometry | <kbd>C</kbd>, or **Clean (C)** |
-| Rebuild a badly drawn structure from its bonds | <kbd>Shift</kbd>+<kbd>C</kbd>, or **Rebuild (Shift+C)** |
+| Clean a badly drawn structure from its bonds alone | <kbd>Shift</kbd>+<kbd>C</kbd>, or **Clean from bonds (Shift+C)** |
 | Switch dragging atoms on or off | <kbd>D</kbd>, or **Drag atoms (D)** (off whenever the Build window opens) |
 | Pick what clicks add | An element or a group in the **Add** section (it stays picked) |
 | Find a group by name | <kbd>Cmd</kbd>+<kbd>F</kbd> (<kbd>Ctrl</kbd>+<kbd>F</kbd>), then type |

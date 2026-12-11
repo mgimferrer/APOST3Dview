@@ -132,7 +132,7 @@ impl App {
                 self.clean_structure();
             }
             if ui
-                .button("Rebuild (Shift+C)")
+                .button("Clean from bonds (Shift+C)")
                 .on_hover_text("For a badly drawn structure: built again from its bonds alone (which atoms are bonded, and the handedness the drawing shows), then cleaned. The bonds must be right: check them first.")
                 .clicked()
             {
@@ -229,7 +229,7 @@ impl App {
                             crate::symmetry::CLEAN_AFTER_MOVE
                         )
                     } else {
-                        format!("No group besides C1 within {} \u{c5}, the furthest searched. Clean or Rebuild may bring it closer to one.", further.reach)
+                        format!("No group besides C1 within {} \u{c5}, the furthest searched. Clean or Clean from bonds may bring it closer to one.", further.reach)
                     };
                     ui.label(RichText::new(note).small().color(ui.visuals().warn_fg_color));
                     self.show_symmetrize_list(ui, &further);
