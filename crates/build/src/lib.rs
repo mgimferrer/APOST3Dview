@@ -29,7 +29,7 @@ pub use place::{
     add_hydrogens, bond_length, change_element_adjusting, element_fragment, element_fragment_with, fix_hydrogens, free_direction, group_from_selection, join, join_ends, known_orders, place, set_bond_order, set_bond_orders, add_bond,
     takes_order, usual_valence, Attachment, Fragment, FragmentKind, KnownOrders, Placement, Site, View,
 };
-pub use metal::{ligand_options, metal_donor_length, Coordination, LigandChoice, LigandOptions, MetalShape};
+pub use metal::{ligand_options, metal_donor_length, metal_shapes, Coordination, LigandChoice, LigandOptions, MetalShape, ShapeFit};
 pub use rebuild::rebuild;
 pub use sides::{moving_atoms, Graph, Which};
-pub use symmetry::{analyze, standard_frame, standard_orientation, Analysis, Candidate, Element, FIND_TOLERANCE, PROGRAM_TOLERANCE};
+pub use symmetry::{analyze, analyze_further, standard_frame, standard_orientation, Analysis, Candidate, Element, FIND_TOLERANCE, PROGRAM_TOLERANCE, WIDER_TOLERANCES};

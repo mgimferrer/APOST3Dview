@@ -24,6 +24,11 @@ const MOST_PLANES_DRAWN: usize = 4;
 /// The symmetry Standard orientation follows: the highest group this close.
 pub(crate) const ORIENTATION_TOLERANCE: f64 = 0.01;
 
+/// A Symmetrize that moves atoms more than this (a rough drawing) is
+/// followed by Clean with the group kept, in the same edit: averaging atoms
+/// over long distances keeps the symmetry but leaves odd bond lengths.
+pub(crate) const CLEAN_AFTER_MOVE: f64 = 0.1;
+
 /// In the preview, atoms moving at least this are outlined where they are
 /// now, and those moving at least `MARKED_MOVE` marked with a line to where
 /// they go.
@@ -39,6 +44,9 @@ pub(crate) struct SymmetrizeList {
     pub(crate) key: u64,
     /// Every group found, not just the offered ones.
     pub(crate) all: bool,
+    /// Nothing above C1 within `FIND_TOLERANCE`: the wider search
+    /// (`analyze_further`), listed instead.
+    pub(crate) further: Option<Arc<Analysis>>,
     pub(crate) previewed: Option<Candidate>,
     /// Drawn in the window this frame (not drawn: folded away, so closed).
     pub(crate) shown: bool,
@@ -119,31 +127,85 @@ impl App {
         format!("{value:.decimals$} {unit}")
     }
 
-    /// Symmetrizes the active structure to `candidate` (an edit: copy, undo).
+    /// Symmetrizes the active structure to `candidate` (an edit: copy,
+    /// undo). Atoms moved more than `CLEAN_AFTER_MOVE` are then cleaned with
+    /// the group kept, in the same edit.
     pub(crate) fn symmetrize_to(&mut self, candidate: &Candidate) {
         let positions = candidate.symmetrized().to_vec();
         let label = candidate.label.clone();
-        let moved = candidate.displacement;
-        if self.edit(move |s| {
+        let mut moved = candidate.displacement;
+        let clean = moved > CLEAN_AFTER_MOVE && !candidate.operations.is_empty() && candidate.order > 1;
+        let operations = candidate.operations.clone();
+        let permutations = candidate.permutations.clone();
+        let settings = self.build.clean.clone();
+        if self.edit(|s| {
             if s.molecule.positions.len() != positions.len() {
                 return Err("The structure changed: find its symmetry again.".into());
             }
-            Ok(crate::build::Edited::Positions(positions))
+            if !clean {
+                return Ok(crate::build::Edited::Positions(positions));
+            }
+            // The operations are about the atoms' centroid, which
+            // symmetrizing keeps.
+            let center = s.molecule.positions.iter().map(|p| p.as_dvec3()).sum::<glam::DVec3>() / s.molecule.positions.len() as f64;
+            let symmetry = apost3dview_build::KeptSymmetry { center, operations, permutations };
+            let options = apost3dview_build::CleanOptions { held: Vec::new(), ideal_metals: settings.ideal_metals, twist: settings.staggered, symmetry: Some(symmetry), orders: Vec::new() };
+            let cleaned = crate::build::clean_positions(s, &positions, options);
+            moved = s.molecule.positions.iter().zip(&cleaned).map(|(a, b)| f64::from(a.distance(*b))).fold(0.0, f64::max);
+            Ok(crate::build::Edited::Positions(cleaned))
         }) {
             let moved = self.length_text(moved);
-            self.show_status(format!("Symmetrized to {label}: atoms moved up to {moved}"));
+            let cleaned = if clean { format!(" and cleaned ({label} kept)") } else { String::new() };
+            self.show_status(format!("Symmetrized to {label}{cleaned}: atoms moved up to {moved}"));
         }
     }
 
     /// Opens the Symmetrize list for structure `active`, previewing the
     /// higher group the structure is close to (the one its title names), if
     /// any.
+    ///
+    /// With nothing above C1 within `FIND_TOLERANCE` (a rough drawing), the
+    /// search goes further (`apost3dview_build::analyze_further`, with the
+    /// bonds drawn) and the list shows what it finds, closest first: the
+    /// closest group is previewed.
     pub(crate) fn open_symmetrize(&mut self, active: usize, analysis: &Analysis) {
         let current = analysis.group_within(PROGRAM_TOLERANCE);
-        let previewed = analysis.highest_above(current, NEARBY_TOLERANCE).or_else(|| analysis.above(current).into_iter().min_by(|a, b| a.displacement.total_cmp(&b.displacement))).cloned();
+        let mut previewed = analysis.highest_above(current, NEARBY_TOLERANCE).or_else(|| analysis.above(current).into_iter().min_by(|a, b| a.displacement.total_cmp(&b.displacement))).cloned();
+        let further = (current.label == "C1" && analysis.above(current).is_empty()).then(|| {
+            let structure = &self.structures[active];
+            let hidden = structure.drawn_hidden_bonds();
+            let bonds: Vec<(usize, usize)> = structure.molecule.bonds.iter().enumerate().filter(|(k, _)| !hidden.contains(k)).map(|(_, b)| (b.atom_a, b.atom_b)).collect();
+            Arc::new(apost3dview_build::analyze_further(&structure.molecule.atomic_numbers, &structure.molecule.positions, &bonds))
+        });
+        if let Some(further) = &further {
+            previewed = symmetrize_rows(further, false).first().map(|c| (*c).clone());
+        }
         let key = geometry_key(&self.structures[active].molecule);
-        self.build.symmetrize = Some(SymmetrizeList { structure: active, key, all: false, previewed, shown: true, scroll: true });
+        self.build.symmetrize = Some(SymmetrizeList { structure: active, key, all: false, further, previewed, shown: true, scroll: true });
         self.geometry_moved();
+    }
+
+    /// The metals' shapes as one line each: "Fe1: octahedral, 12° off
+    /// (square pyramidal 15°)", the second shape named when it is almost as
+    /// close.
+    pub(crate) fn metal_shape_lines(&self, index: usize) -> Vec<String> {
+        let Some(structure) = self.structures.get(index) else { return Vec::new() };
+        let hidden = structure.drawn_hidden_bonds();
+        let bonds: Vec<(usize, usize)> = structure.molecule.bonds.iter().enumerate().filter(|(k, _)| !hidden.contains(k)).map(|(_, b)| (b.atom_a, b.atom_b)).collect();
+        apost3dview_build::metal_shapes(&structure.molecule, &bonds)
+            .into_iter()
+            .take(4)
+            .map(|fit| {
+                let name = crate::names::atom_name(&structure.molecule.atomic_numbers, fit.metal);
+                let degrees = |d: f64| if d < 0.5 { String::new() } else { format!(", {d:.0}\u{b0} off") };
+                let (shape, error) = fit.shapes[0];
+                let mut line = format!("{name}: {}{}", shape.name().to_lowercase(), degrees(error));
+                if let Some((other, e)) = fit.shapes.get(1).filter(|(_, e)| *e < error + 10.0) {
+                    line.push_str(&format!(" ({} {e:.0}\u{b0})", other.name().to_lowercase()));
+                }
+                line
+            })
+            .collect()
     }
 
     /// Shows `candidate` in the view (or the structure as it is).

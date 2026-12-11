@@ -192,3 +192,43 @@ fn porphine_leaves_two_axial_sites() {
         assert!(s.normalize().dot(normal).abs() > 0.98, "site {s:?}");
     }
 }
+
+#[test]
+fn a_metal_says_how_close_it_is_to_its_shape() {
+    // Six carbonyls: octahedral exactly; one turned 15 degrees off its
+    // corner: still octahedral, a few degrees off (RMS over six donors).
+    let mut m = bare(26);
+    for _ in 0..6 {
+        m = add(&m, &carbonyl());
+    }
+    let fits = metal_shapes(&m, &pairs(&m));
+    assert_eq!(fits.len(), 1);
+    assert_eq!(fits[0].donors, 6);
+    assert_eq!(fits[0].shapes[0].0, MetalShape::Octahedral);
+    assert!(fits[0].shapes[0].1 < 0.5, "{fits:?}");
+    let turn = DQuat::from_axis_angle(m.positions[1].as_dvec3().any_orthonormal_vector(), 15f64.to_radians());
+    for k in [1, 2] {
+        m.positions[k] = (turn * m.positions[k].as_dvec3()).as_vec3();
+    }
+    let off = metal_shapes(&m, &pairs(&m))[0].shapes[0].1;
+    assert!((off - 15.0 / 6f64.sqrt()).abs() < 1.0, "{off}");
+    // Five: both five-corner shapes, the closer first (a square pyramid
+    // here, one carbonyl taken away from the octahedron).
+    let five = crate::atoms::delete_atoms(&m, &[11, 12]).molecule;
+    let fits = metal_shapes(&five, &pairs(&five));
+    assert_eq!(fits[0].shapes.iter().map(|s| s.0).collect::<Vec<_>>()[0], MetalShape::SquarePyramidal, "{fits:?}");
+    assert_eq!(fits[0].shapes.len(), 2);
+}
+
+#[test]
+fn ferrocene_is_two_faces_of_an_octahedron() {
+    let mut m = bare(26);
+    let cp = crate::library::library().iter().find(|e| e.key == "cp").unwrap().fragment.clone();
+    for _ in 0..2 {
+        m = place(&m, &pairs(&m), &cp, Site::On(0), View::default()).unwrap().molecule;
+    }
+    let fits = metal_shapes(&m, &pairs(&m));
+    assert_eq!(fits[0].donors, 2);
+    assert_eq!(fits[0].shapes[0].0, MetalShape::Octahedral, "{fits:?}");
+    assert!(fits[0].shapes[0].1 < 1.0, "{fits:?}");
+}

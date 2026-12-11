@@ -189,7 +189,7 @@ impl App {
             }
         });
         header.header_response.on_hover_text(
-            "The point group as a quantum chemistry program finds it (atoms within 0.0001 \u{c5} of where it puts them), and the higher group the structure is close to, if any. Open it to symmetrize: the groups within 0.3 \u{c5}, closest first, each previewed in the view before it is applied.",
+            "The point group as a quantum chemistry program finds it (atoms within 0.0001 \u{c5} of where it puts them), and the higher group the structure is close to, if any. Open it to symmetrize: the groups within 0.3 \u{c5} (further for a rough drawing), closest first, each previewed in the view before it is applied.",
         );
     }
 
@@ -219,11 +219,37 @@ impl App {
             }
         });
         if open {
-            self.show_symmetrize_list(ui, analysis);
+            let further = self.build.symmetrize.as_ref().and_then(|l| l.further.clone());
+            match further {
+                Some(further) => {
+                    let note = if further.candidates.iter().any(|c| c.label != "C1") {
+                        format!(
+                            "Nothing within 0.3 \u{c5}: searched up to {} \u{c5}. The structure is far from symmetric: look at the preview before applying. Atoms moving more than {} \u{c5} are cleaned afterwards, keeping the group.",
+                            further.reach,
+                            crate::symmetry::CLEAN_AFTER_MOVE
+                        )
+                    } else {
+                        format!("No group besides C1 within {} \u{c5}, the furthest searched. Clean or Rebuild may bring it closer to one.", further.reach)
+                    };
+                    ui.label(RichText::new(note).small().color(ui.visuals().warn_fg_color));
+                    self.show_symmetrize_list(ui, &further);
+                }
+                None => self.show_symmetrize_list(ui, analysis),
+            }
         } else {
             let current = analysis.group_within(apost3dview_build::PROGRAM_TOLERANCE);
             if analysis.above(current).is_empty() {
-                ui.label(RichText::new("No higher symmetry within 0.3 \u{c5}.").small().weak());
+                ui.label(RichText::new("No higher symmetry within 0.3 \u{c5}: Symmetrize... searches further.").small().weak());
+            }
+        }
+        let shapes = self.metal_shape_lines(active);
+        if !shapes.is_empty() {
+            ui.add_space(2.0);
+            ui.label(RichText::new("Metal shape:").weak()).on_hover_text(
+                "How far each metal's donors are from the ideal shape for their number (the root mean square angle between their directions and its corners). A ring counts as one donor. Clean with Metals: Ideal makes the shape ideal.",
+            );
+            for line in shapes {
+                ui.label(RichText::new(line).small());
             }
         }
     }
@@ -238,14 +264,14 @@ impl App {
         let previewed = list.previewed.clone();
         if ui
             .checkbox(&mut all, "Show all groups")
-            .on_hover_text("Every group found within 0.3 \u{c5}: also the lower groups and other orientations of a group, which the short list leaves out when a higher group needs about the same move")
+            .on_hover_text("Every group found: also the lower groups and other orientations of a group, which the short list leaves out when a higher group needs about the same move")
             .changed()
             && let Some(list) = self.build.symmetrize.as_mut()
         {
             list.all = all;
         }
         let rows = crate::symmetry::symmetrize_rows(analysis, all);
-        if rows.is_empty() {
+        if rows.is_empty() && analysis.reach <= apost3dview_build::FIND_TOLERANCE {
             ui.label(RichText::new("No group within 0.3 \u{c5} besides C1.").small().weak());
         }
         let mut chosen = None;
@@ -282,7 +308,7 @@ impl App {
             };
             if ui
                 .add_enabled(previewed.is_some(), egui::Button::new(apply))
-                .on_hover_text("Moves the atoms as shown so the group is exact, to about 1e-6 \u{c5}, keeping the center and the orientation (an edit: it can be undone)")
+                .on_hover_text("Moves the atoms as shown so the group is exact, to about 1e-6 \u{c5}, keeping the center and the orientation (an edit: it can be undone). When atoms move more than 0.1 \u{c5}, Clean follows in the same edit, keeping the group.")
                 .clicked()
             {
                 self.apply_symmetrize();

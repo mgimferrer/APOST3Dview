@@ -59,6 +59,7 @@ pub(crate) struct BuildArea {
 }
 
 /// The Clean part of the Build window.
+#[derive(Clone)]
 pub(crate) struct CleanSettings {
     /// Keep the structure's symmetry (the highest group within 0.01 Å).
     pub(crate) keep_symmetry: bool,
@@ -519,14 +520,9 @@ impl App {
         };
         let mut moved = 0.0;
         let done = self.edit(|s| {
-            let hidden = s.drawn_hidden_bonds();
-            let bonds: Vec<(usize, usize)> = s.molecule.bonds.iter().enumerate().filter(|(k, _)| !hidden.contains(k)).map(|(_, b)| (b.atom_a, b.atom_b)).collect();
-            // Known orders (set, added with them, from a group) as they are.
-            let orders = s.molecule.bonds.iter().filter_map(|b| Some((b.atom_a, b.atom_b, b.order?.value()))).collect();
-            let options = apost3dview_build::CleanOptions { orders, ..options.clone() };
-            let result = apost3dview_build::clean(&s.molecule.atomic_numbers, &s.molecule.positions, &bonds, &options);
-            moved = result.largest_move;
-            Ok(Edited::Positions(result.positions))
+            let cleaned = clean_positions(s, &s.molecule.positions, options.clone());
+            moved = s.molecule.positions.iter().zip(&cleaned).map(|(a, b)| f64::from(a.distance(*b))).fold(0.0, f64::max);
+            Ok(Edited::Positions(cleaned))
         });
         if done {
             let kept = symmetry.map(|(label, _)| format!(", {label} kept")).unwrap_or_default();
@@ -849,6 +845,17 @@ impl App {
     pub fn atomic_numbers(&self) -> Vec<u32> {
         self.active_structure.and_then(|i| self.structures.get(i)).map(|s| s.molecule.atomic_numbers.clone()).unwrap_or_default()
     }
+}
+
+/// Clean (see `apost3dview_build::clean`) of structure `s` with its atoms at
+/// `positions`: the bonds drawn, and their orders where known (set, added
+/// with them, from a group).
+pub(crate) fn clean_positions(s: &LoadedStructure, positions: &[glam::Vec3], options: apost3dview_build::CleanOptions) -> Vec<glam::Vec3> {
+    let hidden = s.drawn_hidden_bonds();
+    let bonds: Vec<(usize, usize)> = s.molecule.bonds.iter().enumerate().filter(|(k, _)| !hidden.contains(k)).map(|(_, b)| (b.atom_a, b.atom_b)).collect();
+    let orders = s.molecule.bonds.iter().filter_map(|b| Some((b.atom_a, b.atom_b, b.order?.value()))).collect();
+    let options = apost3dview_build::CleanOptions { orders, ..options };
+    apost3dview_build::clean(&s.molecule.atomic_numbers, positions, &bonds, &options).positions
 }
 
 #[cfg(test)]

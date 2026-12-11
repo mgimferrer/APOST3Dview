@@ -360,3 +360,154 @@ fn every_group_found_is_listed_closest_first() {
         assert!(names.contains(g), "benzene: {g} not in {names:?}");
     }
 }
+
+/// Fe(CO)5(SBr): an octahedron of five carbonyls and a bent S-Br, the S-Br
+/// in the xz plane (Cs, the mirror y = 0).
+fn carbonyl_thiolate() -> Mol {
+    let mut m = vec![(26, [0.0; 3])];
+    for d in [[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]] {
+        m.push((6, [d[0] * 1.83, d[1] * 1.83, d[2] * 1.83]));
+        m.push((8, [d[0] * 2.98, d[1] * 2.98, d[2] * 2.98]));
+    }
+    m.push((16, [0.0, 0.0, -2.30]));
+    let a = 105f64.to_radians();
+    m.push((35, [2.2 * a.sin(), 0.0, -2.30 + 2.2 * a.cos()]));
+    m
+}
+
+/// A water dimer, the donor in the xz plane, its free O-H up, the
+/// acceptor's hydrogens either side of the plane (Cs, as it is in fact).
+fn water_dimer() -> Mol {
+    vec![
+        (8, [0.0, 0.0, 0.0]),
+        (1, [0.97, 0.0, 0.0]),
+        (1, [-0.24, 0.0, 0.94]),
+        (8, [2.91, 0.0, 0.0]),
+        (1, [3.22, 0.76, 0.52]),
+        (1, [3.22, -0.76, 0.52]),
+    ]
+}
+
+fn bonds_of(z: &[u32], p: &[Vec3]) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    for i in 0..z.len() {
+        for j in i + 1..z.len() {
+            let r = f64::from(apost3dview_core::element_data(z[i]).covalent_radius + apost3dview_core::element_data(z[j]).covalent_radius);
+            if f64::from(p[i].distance(p[j])) < 1.25 * r {
+                out.push((i, j));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn a_rough_drawing_finds_its_group_further_out() {
+    // Drawn by hand: every atom off by up to 0.6 Å. Nothing within 0.3 Å,
+    // but searched further out its mirror is there.
+    let ideal = carbonyl_thiolate();
+    let (z, drawn) = split(&shaken(&ideal, 0.6));
+    let bonds = bonds_of(&z, &drawn);
+    let near = analyze(&z, &drawn);
+    assert!(near.candidates.iter().all(|c| c.label == "C1"), "{:?}", labels(&near));
+    let started = std::time::Instant::now();
+    let far = analyze_further(&z, &drawn, &bonds);
+    eprintln!("rough Fe(CO)5(SBr): {:?} in {:?}, reach {}", labels(&far), started.elapsed(), far.reach);
+    assert!(far.reach > FIND_TOLERANCE);
+    let cs = far.candidates.iter().find(|c| c.label == "Cs").unwrap_or_else(|| panic!("{:?}", labels(&far)));
+    // The mirror pairs atoms the way the bonds do: the symmetrized structure
+    // keeps every bond a bond (no length changed by more than the moves).
+    for &(i, j) in &bonds {
+        let before = drawn[i].distance(drawn[j]);
+        let after = cs.symmetrized()[i].distance(cs.symmetrized()[j]);
+        assert!((before - after).abs() < 2.0 * cs.displacement as f32 + 1e-3, "{i}-{j}: {before} -> {after}");
+    }
+    // Symmetrized, it is Cs within the programs' tolerance.
+    let again = analyze(&z, cs.symmetrized());
+    assert!(again.group_within(PROGRAM_TOLERANCE).label == "Cs" || rank(again.group_within(PROGRAM_TOLERANCE)) > 2, "{:?}", labels(&again));
+}
+
+#[test]
+fn the_wider_search_maps_bonds_onto_bonds() {
+    // Two carbonyls related by a turn about z. Searched loosely, a mirror
+    // x -> -x pairs the carbons and leaves each O where it is: by distance
+    // alone that passes, but each C-O bond would land on a C and the other
+    // carbonyl's O, 2.3 Å apart.
+    let m: Mol = vec![(6, [1.0, 0.0, 0.0]), (6, [-1.0, 0.0, 0.0]), (8, [1.0, 1.15, 0.0]), (8, [-1.0, -1.15, 0.0])];
+    let (z, p) = split(&m);
+    let q: Vec<DVec3> = p.iter().map(|v| v.as_dvec3()).collect();
+    let mirror = reflection(DVec3::X);
+    assert!(image_map(&z, &q, &mirror, 2.1, None).is_some());
+    let graph = Bonded::new(&z, &p, &[(0, 2), (1, 3)]);
+    assert!(image_map(&z, &q, &mirror, 2.1, Some(&graph)).is_none());
+    // The turn itself sends each bond onto the other.
+    let turn = rotation(DVec3::Z, 2);
+    assert_eq!(image_map(&z, &q, &turn, 2.1, Some(&graph)).map(|(perm, _)| perm), Some(vec![1, 0, 3, 2]));
+    // A bond drawn too long constrains nothing.
+    let graph = Bonded::new(&z, &p, &[(0, 3)]);
+    assert!(image_map(&z, &q, &mirror, 2.1, Some(&graph)).is_some());
+}
+
+#[test]
+fn an_atom_left_in_place_lies_on_the_element() {
+    // An octahedron drawn roughly: searched 1 Å wide, a turn by 30 degrees
+    // moves its fluorines less than that, but no 12-fold axis may come out.
+    let (z, p) = split(&shaken(&sf6(), 0.7));
+    let bonds = bonds_of(&z, &p);
+    let far = analyze_further(&z, &p, &bonds);
+    assert!(far.all.iter().all(|c| !c.label.contains("12") && !c.label.contains("10") && !c.label.contains('8')), "{:?}", labels(&far));
+    assert_eq!(far.candidates.iter().filter(|c| c.label == "Oh").count(), 1, "{:?}", labels(&far));
+    assert!(far.candidates.iter().any(|c| c.label == "Oh"));
+}
+
+#[test]
+fn a_water_dimer_drawn_about_cs_is_found_at_once() {
+    // Its hydrogen bond isn't drawn: the two waters are separate pieces.
+    // Drawn roughly (0.1 Å off), it is close to Cs within 0.3 Å, so no wider
+    // search is needed; exact, it is Cs.
+    let (z, p) = split(&water_dimer());
+    assert_eq!(analyze(&z, &p).group_within(PROGRAM_TOLERANCE).label, "Cs");
+    let (z, p) = split(&shaken(&water_dimer(), 0.1));
+    let analysis = analyze(&z, &p);
+    assert!(analysis.candidates.iter().any(|c| c.label == "Cs"), "{:?}", labels(&analysis));
+}
+
+#[test]
+fn the_wider_search_is_quick_enough() {
+    // A C1 drawing of 40 atoms with no symmetry at all: all three widened
+    // steps run. Timed in release builds only.
+    let mut m = benzene();
+    m.extend(ring(6, 6, 1.39, 3.5, 13.0));
+    m.extend(ring(1, 6, 2.47, 3.5, 13.0));
+    m.extend(ring(8, 5, 1.2, -3.0, 7.0));
+    m.extend(ring(1, 5, 2.2, -3.0, 7.0));
+    m.extend([(17, [4.0, 1.0, 0.5]), (35, [-3.0, 2.5, -1.0]), (9, [0.3, -4.0, 1.7]), (53, [2.0, 3.0, -2.5])]);
+    let (z, p) = split(&shaken(&m, 0.9));
+    let bonds = bonds_of(&z, &p);
+    let started = std::time::Instant::now();
+    let far = analyze_further(&z, &p, &bonds);
+    let took = started.elapsed();
+    eprintln!("{} atoms: {:?} in {took:?}", z.len(), labels(&far));
+    if !cfg!(debug_assertions) {
+        assert!(took.as_secs_f64() < 2.0, "{took:?}");
+    }
+}
+
+#[test]
+#[ignore]
+fn time_the_wider_search() {
+    for (name, m) in [("benzene 0.5", shaken(&benzene(), 0.5)), ("benzene 0.8", shaken(&benzene(), 0.8)), ("ferrocene 0.6", shaken(&ferrocene(true), 0.6)), ("SF6 0.7", shaken(&sf6(), 0.7)), ("C60 0.5", shaken(&c60(), 0.5)), ("cyclohexane 0.6", shaken(&cyclohexane(), 0.6))] {
+        let (z, p) = split(&m);
+        let ideal = split(&known().into_iter().map(|k| k.1).chain([c60()]).find(|k| k.len() == m.len()).unwrap()).1;
+        let ideal_bonds = bonds_of(&z, &ideal);
+        let bonds = bonds_of(&z, &p);
+        let drawn_bonds = bonds_of(&z, &p);
+        eprintln!("{name}: {} bonds ideal, {} as drawn, {} in common", ideal_bonds.len(), drawn_bonds.len(), ideal_bonds.iter().filter(|b| drawn_bonds.contains(b)).count());
+        let t = std::time::Instant::now();
+        let near = analyze(&z, &p);
+        let t1 = t.elapsed();
+        let t = std::time::Instant::now();
+        let far = analyze_further(&z, &p, &bonds);
+        eprintln!("{name}: near {:?} {t1:?}; further reach {} {:?} {:?}", labels(&near).into_iter().take(3).collect::<Vec<_>>(), far.reach, labels(&far).into_iter().take(5).collect::<Vec<_>>(), t.elapsed());
+    }
+}

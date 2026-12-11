@@ -145,3 +145,56 @@ fn standard_orientation_moves_the_coordinates_not_the_picture() {
     let differing = picture.chunks(4).zip(after.chunks(4)).filter(|(a, b)| a.iter().zip(b.iter()).any(|(x, y)| x.abs_diff(*y) > 8)).count();
     assert!(differing < 200, "{differing} pixels changed");
 }
+
+/// Fe(CO)5(SBr) drawn by hand: an octahedron of five carbonyls and a bent
+/// S-Br (Cs), every atom off by up to 0.6 Å (a fixed pseudo-random walk).
+fn rough_complex() -> PathBuf {
+    let mut atoms: Vec<(&str, [f64; 3])> = vec![("Fe", [0.0; 3])];
+    for d in [[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]] {
+        atoms.push(("C", d.map(|v| v * 1.83)));
+        atoms.push(("O", d.map(|v| v * 2.98)));
+    }
+    atoms.push(("S", [0.0, 0.0, -2.30]));
+    let a = 105f64.to_radians();
+    atoms.push(("Br", [2.2 * a.sin(), 0.0, -2.30 + 2.2 * a.cos()]));
+    let mut state: u64 = 0x2545_f491_4f6c_dd1d;
+    let mut next = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state % 2_000_001) as f64 / 1_000_000.0 - 1.0
+    };
+    let mut text = format!("{}\nFe(CO)5(SBr), drawn roughly\n", atoms.len());
+    for (symbol, p) in atoms {
+        let s = 0.6 / 3f64.sqrt();
+        text.push_str(&format!("{symbol} {:.6} {:.6} {:.6}\n", p[0] + s * next(), p[1] + s * next(), p[2] + s * next()));
+    }
+    let path = scratch_dir("symmetry-rough").join("complex.xyz");
+    std::fs::write(&path, text).unwrap();
+    path
+}
+
+#[test]
+fn a_rough_drawing_is_searched_further_and_cleaned_after_symmetrizing() {
+    let mut harness = app_with(vec![rough_complex()]);
+    click(&mut harness, "Build");
+    let title = open_symmetry(&mut harness);
+    assert_eq!(title, "Symmetry: C1");
+    harness.query_by_label_contains("Symmetrize... searches further").expect("the hint");
+    // The metal's own shape, near enough to octahedral to say so.
+    harness.query_by_label_contains("Fe1: octahedral, ").expect("Fe1's shape, some degrees off");
+    // Symmetrize... searches further and previews the closest group.
+    click(&mut harness, "Symmetrize...");
+    harness.query_by_label_contains("Nothing within 0.3 \u{c5}: searched up to").expect("the note");
+    harness.query_by_label("Apply Cs").expect("Cs previewed");
+    click(&mut harness, "Apply Cs");
+    assert_eq!(harness.state().structure_labels(), vec!["complex.xyz".to_string(), "complex (edited)".to_string()]);
+    harness.query_by_label_contains("Symmetrized to Cs and cleaned (Cs kept)").expect("the status says both");
+    // Cleaned, and still exactly Cs.
+    harness.run_steps(3);
+    let title = harness.query_all_by_label_contains("Symmetry: ").next().unwrap().accesskit_node().label().unwrap_or_default().to_string();
+    assert!(title.starts_with("Symmetry: Cs"), "{title}");
+    // One edit: one Undo gives the drawing back.
+    click(&mut harness, "Undo");
+    assert_eq!(harness.query_all_by_label_contains("Symmetry: ").next().unwrap().accesskit_node().label().unwrap_or_default(), "Symmetry: C1");
+}

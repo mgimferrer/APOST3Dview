@@ -24,6 +24,7 @@
 
 use std::collections::HashMap;
 
+use apost3dview_core::element_data;
 use glam::{DMat3, DQuat, DVec3, Vec3};
 
 /// How far (angstrom) an operation may move atoms off like atoms and still
@@ -113,9 +114,12 @@ impl Candidate {
 #[derive(Debug, Clone)]
 pub struct Analysis {
     pub center: DVec3,
+    /// How far the search went: the largest atom move a group could need
+    /// and still be found (`FIND_TOLERANCE`, or more for `analyze_further`).
+    pub reach: f64,
     /// The groups worth offering (see `prune`), highest first.
     pub candidates: Vec<Candidate>,
-    /// Every group found within `FIND_TOLERANCE`, each once (subgroups and
+    /// Every group found within `reach`, each once (subgroups and
     /// other orientations of a group included), closest first.
     pub all: Vec<Candidate>,
 }
@@ -150,8 +154,91 @@ fn rank(c: &Candidate) -> usize {
     if c.order == 0 { if c.label == "D∞h" { 1_000_001 } else { 1_000_000 } } else { c.order }
 }
 
-/// The groups a structure is close to.
+/// The widened searches of `analyze_further`, in order (angstrom).
+pub const WIDER_TOLERANCES: [f64; 3] = [0.6, 1.0, 1.5];
+
+/// The groups a structure is close to (within `FIND_TOLERANCE`).
 pub fn analyze(atomic_numbers: &[u32], positions: &[Vec3]) -> Analysis {
+    analyze_within(atomic_numbers, positions, FIND_TOLERANCE, None)
+}
+
+/// For a structure with nothing above C1 within `FIND_TOLERANCE` (a rough
+/// drawing): the search widened step by step (`WIDER_TOLERANCES`) until
+/// some group is found, or the widest step was tried. With moves this
+/// large, atoms could be paired the wrong way (an O with another
+/// carbonyl's O), so here every operation must also send the bonds
+/// (`bonds`, the bonds drawn) onto bonds (see `Bonded`).
+///
+/// Once a step finds a group, the next step is searched too (and its
+/// result returned), so groups a little further than the closest one are
+/// listed with it (a badly drawn benzene: D6h, not only the C2v it is
+/// nearest to).
+pub fn analyze_further(atomic_numbers: &[u32], positions: &[Vec3], bonds: &[(usize, usize)]) -> Analysis {
+    let graph = Bonded::new(atomic_numbers, positions, bonds);
+    let mut last = None;
+    for (k, tolerance) in WIDER_TOLERANCES.into_iter().enumerate() {
+        let analysis = analyze_within(atomic_numbers, positions, tolerance, Some(&graph));
+        if analysis.candidates.iter().any(|c| rank(c) > 1) {
+            return match WIDER_TOLERANCES.get(k + 1) {
+                Some(&next) => analyze_within(atomic_numbers, positions, next, Some(&graph)),
+                None => analysis,
+            };
+        }
+        last = Some(analysis);
+    }
+    last.expect("at least one tolerance")
+}
+
+/// The bonds, for checking that an operation sends bonds onto bonds. A
+/// drawing's bonds are what the program perceived from a rough geometry
+/// (a C-H drawn long has none; two H drawn close have one), so the check
+/// is kept to what a rough drawing still tells: each bond of a usual length
+/// (up to `SURE_BOND` times the covalent radii) must land on a pair of
+/// atoms that is bonded or near enough to be (`LIKELY_BOND` times). Bonds
+/// left out don't matter; an atom sent onto another carbonyl's place lands
+/// far from its own carbon's image and is refused.
+pub(crate) struct Bonded {
+    /// The bonds that must land on bonds.
+    sure: Vec<(usize, usize)>,
+    /// The pairs that count as bonded.
+    likely: std::collections::HashSet<(usize, usize)>,
+}
+
+/// See `Bonded`.
+const SURE_BOND: f64 = 1.2;
+const LIKELY_BOND: f64 = 1.6;
+
+impl Bonded {
+    pub(crate) fn new(z: &[u32], positions: &[Vec3], bonds: &[(usize, usize)]) -> Bonded {
+        let n = z.len().min(positions.len());
+        let radii = |a: usize, b: usize| f64::from(element_data(z[a]).covalent_radius + element_data(z[b]).covalent_radius);
+        let length = |a: usize, b: usize| f64::from(positions[a].distance(positions[b]));
+        let mut likely = std::collections::HashSet::new();
+        let mut sure = Vec::new();
+        for &(a, b) in bonds {
+            if a == b || a >= n || b >= n || !likely.insert((a.min(b), a.max(b))) {
+                continue;
+            }
+            if length(a, b) <= SURE_BOND * radii(a, b) {
+                sure.push((a, b));
+            }
+        }
+        for a in 0..n {
+            for b in a + 1..n {
+                if length(a, b) <= LIKELY_BOND * radii(a, b) {
+                    likely.insert((a, b));
+                }
+            }
+        }
+        Bonded { sure, likely }
+    }
+
+    fn bonded(&self, a: usize, b: usize) -> bool {
+        self.likely.contains(&(a.min(b), a.max(b)))
+    }
+}
+
+fn analyze_within(atomic_numbers: &[u32], positions: &[Vec3], tolerance: f64, graph: Option<&Bonded>) -> Analysis {
     let n = positions.len();
     let p: Vec<DVec3> = positions.iter().map(|v| v.as_dvec3()).collect();
     let center = if n == 0 { DVec3::ZERO } else { p.iter().copied().sum::<DVec3>() / n as f64 };
@@ -168,23 +255,30 @@ pub fn analyze(atomic_numbers: &[u32], positions: &[Vec3]) -> Analysis {
     }];
     if n < 2 {
         let all = candidates.clone();
-        return Analysis { center, candidates, all };
+        return Analysis { center, reach: tolerance, candidates, all };
     }
     // A nearly linear molecule can still have exact finite symmetry (three
     // atoms are always in a plane): both kinds are looked for.
-    if let Some(linear) = linear_candidates(atomic_numbers, &q, center) {
+    if let Some(linear) = linear_candidates(atomic_numbers, &q, center, tolerance, graph) {
         candidates.extend(linear);
     }
-    candidates.extend(finite_candidates(atomic_numbers, &q, center));
+    candidates.extend(finite_candidates(atomic_numbers, &q, center, tolerance, graph));
     for c in &mut candidates {
         let sum: f64 = c.symmetric.iter().zip(positions).map(|(a, b)| a.as_dvec3().distance_squared(b.as_dvec3())).sum();
         c.rms = (sum / n as f64).sqrt();
+    }
+    // Searched wide (a rough drawing), copies of a group a few degrees apart
+    // are the same group found from rough directions: the closest is kept.
+    if tolerance > FIND_TOLERANCE {
+        candidates.sort_by(|a, b| a.displacement.total_cmp(&b.displacement));
+        let mut seen = std::collections::HashSet::new();
+        candidates.retain(|c| seen.insert(c.label.clone()));
     }
     let mut all = distinct(&candidates);
     all.sort_by(|a, b| a.displacement.total_cmp(&b.displacement).then(rank(b).cmp(&rank(a))));
     prune(&mut candidates);
     candidates.sort_by(|a, b| rank(b).cmp(&rank(a)).then(a.displacement.total_cmp(&b.displacement)));
-    Analysis { center, candidates, all }
+    Analysis { center, reach: tolerance, candidates, all }
 }
 
 /// The candidates with each group (same name, same elements) once, the
@@ -251,10 +345,10 @@ pub fn standard_frame(atomic_numbers: &[u32], positions: &[Vec3], group: &Candid
 
 // ---------------------------------------------------------------- linear
 
-/// C∞v and D∞h, when every atom lies within `FIND_TOLERANCE` of one line.
-fn linear_candidates(z: &[u32], q: &[DVec3], center: DVec3) -> Option<Vec<Candidate>> {
+/// C∞v and D∞h, when every atom lies within `tolerance` of one line.
+fn linear_candidates(z: &[u32], q: &[DVec3], center: DVec3, tolerance: f64, graph: Option<&Bonded>) -> Option<Vec<Candidate>> {
     let axis = principal_axes(q).into_iter().max_by(|a, b| spread(q, *a).total_cmp(&spread(q, *b)))?;
-    if q.iter().any(|v| (*v - axis * v.dot(axis)).length() > FIND_TOLERANCE) {
+    if q.iter().any(|v| (*v - axis * v.dot(axis)).length() > tolerance) {
         return None;
     }
     let on_axis: Vec<DVec3> = q.iter().map(|v| axis * v.dot(axis)).collect();
@@ -272,7 +366,7 @@ fn linear_candidates(z: &[u32], q: &[DVec3], center: DVec3) -> Option<Vec<Candid
     }];
     // D∞h: the inversion as well (each atom paired with a like atom at the
     // opposite position, or at the center).
-    if let Some((perm, _)) = image_map(z, &on_axis, &(-DMat3::IDENTITY), FIND_TOLERANCE * 2.0) {
+    if let Some((perm, _)) = image_map(z, &on_axis, &(-DMat3::IDENTITY), tolerance * 2.0, graph) {
         let both: Vec<DVec3> = (0..q.len()).map(|i| (on_axis[i] - on_axis[perm[i]]) / 2.0).collect();
         out.push(Candidate {
             label: "D∞h".into(),
@@ -320,26 +414,26 @@ fn keep_best(found: &mut Vec<Found>, new: Found) {
     }
 }
 
-fn finite_candidates(z: &[u32], q: &[DVec3], center: DVec3) -> Vec<Candidate> {
-    let directions = candidate_directions(z, q);
+fn finite_candidates(z: &[u32], q: &[DVec3], center: DVec3, tolerance: f64, graph: Option<&Bonded>) -> Vec<Candidate> {
+    let directions = candidate_directions(z, q, tolerance);
     let mut found: Vec<Found> = Vec::new();
     let inversion = -DMat3::IDENTITY;
-    let has_inversion = image_map(z, q, &inversion, FIND_TOLERANCE).is_some();
+    let has_inversion = image_map(z, q, &inversion, tolerance, graph).is_some();
     if has_inversion {
         found.push(Found { matrix: inversion, direction: DVec3::ZERO, kind: i32::MAX, miss: 0.0 });
     }
     for &u in &directions {
         let plane = reflection(u);
-        if let Some((_, miss)) = image_map(z, q, &plane, FIND_TOLERANCE) {
+        if let Some((_, miss)) = image_map(z, q, &plane, tolerance, graph) {
             keep_best(&mut found, Found { matrix: plane, direction: u, kind: 0, miss });
         }
         let proper: Vec<(u32, DMat3, f64)> = (2..=8u32).filter_map(|n| {
             let m = rotation(u, n);
-            image_map(z, q, &m, FIND_TOLERANCE).map(|(_, miss)| (n, m, miss))
+            image_map(z, q, &m, tolerance, graph).map(|(_, miss)| (n, m, miss))
         }).collect();
         let improper: Vec<(u32, DMat3, f64)> = (3..=12u32).filter_map(|n| {
             let m = reflection(u) * rotation(u, n);
-            image_map(z, q, &m, FIND_TOLERANCE).map(|(_, miss)| (n, m, miss))
+            image_map(z, q, &m, tolerance, graph).map(|(_, miss)| (n, m, miss))
         }).collect();
         for (n, m, miss) in plausible_orders(proper) {
             keep_best(&mut found, Found { matrix: m, direction: u, kind: n as i32, miss });
@@ -351,6 +445,9 @@ fn finite_candidates(z: &[u32], q: &[DVec3], center: DVec3) -> Vec<Candidate> {
 
     // Groups from one or two generators (and with the inversion added).
     let mut groups: Vec<Vec<DMat3>> = Vec::new();
+    // Elements found with a loose tolerance can be several degrees off: their
+    // angle is snapped further (the group is checked by symmetrizing anyway).
+    let snap = (3.0 * tolerance / FIND_TOLERANCE).min(10.0);
     let add = |gens: Vec<DMat3>, groups: &mut Vec<Vec<DMat3>>| {
         if let Some(group) = closure(&gens) {
             groups.push(group);
@@ -362,7 +459,7 @@ fn finite_candidates(z: &[u32], q: &[DVec3], center: DVec3) -> Vec<Candidate> {
             add(vec![fa.matrix, inversion], &mut groups);
         }
         for fb in &found[a + 1..] {
-            let Some(b) = snapped(fa, fb) else { continue };
+            let Some(b) = snapped(fa, fb, snap) else { continue };
             add(vec![fa.matrix, b], &mut groups);
             if has_inversion {
                 add(vec![fa.matrix, b, inversion], &mut groups);
@@ -379,14 +476,14 @@ fn finite_candidates(z: &[u32], q: &[DVec3], center: DVec3) -> Vec<Candidate> {
     for group in groups {
         let perms: Option<Vec<Vec<usize>>> = group
             .iter()
-            .map(|m| maps.entry(rounded(m)).or_insert_with(|| image_map(z, q, m, FIND_TOLERANCE * 1.5).map(|(perm, _)| perm)).clone())
+            .map(|m| maps.entry(rounded(m)).or_insert_with(|| image_map(z, q, m, tolerance * 1.5, graph).map(|(perm, _)| perm)).clone())
             .collect();
         let Some(perms) = perms else { continue };
         let symmetric: Vec<DVec3> = (0..q.len())
             .map(|i| group.iter().zip(&perms).map(|(m, perm)| m.transpose() * q[perm[i]]).sum::<DVec3>() / group.len() as f64)
             .collect();
         let displacement = symmetric.iter().zip(q).map(|(a, b)| a.distance(*b)).fold(0.0, f64::max);
-        if displacement > FIND_TOLERANCE {
+        if displacement > tolerance {
             continue;
         }
         let (label, elements) = classify(&group);
@@ -503,8 +600,12 @@ fn contains(big: &Candidate, small: &Candidate) -> bool {
 
 /// Where like atoms go under `m` (about the center): the atom each lands
 /// on, and the largest miss; `None` when one misses by more than
-/// `tolerance` or two land on the same atom.
-fn image_map(z: &[u32], q: &[DVec3], m: &DMat3, tolerance: f64) -> Option<(Vec<usize>, f64)> {
+/// `tolerance` or two land on the same atom. With `graph`, see
+/// `bonded_image_map`.
+fn image_map(z: &[u32], q: &[DVec3], m: &DMat3, tolerance: f64, graph: Option<&Bonded>) -> Option<(Vec<usize>, f64)> {
+    if let Some(graph) = graph {
+        return bonded_image_map(z, q, m, tolerance, graph);
+    }
     let mut perm = vec![usize::MAX; q.len()];
     let mut taken = vec![false; q.len()];
     let mut worst: f64 = 0.0;
@@ -528,6 +629,89 @@ fn image_map(z: &[u32], q: &[DVec3], m: &DMat3, tolerance: f64) -> Option<(Vec<u
         worst = worst.max(distance);
     }
     Some((perm, worst))
+}
+
+/// `image_map` for a loose tolerance: like atoms paired, the closest pairs
+/// first (over all atoms, not one atom at a time, so a near pair isn't
+/// taken by a far one), and the pairing kept only when the bonds land on
+/// bonds (see `Bonded`).
+fn bonded_image_map(z: &[u32], q: &[DVec3], m: &DMat3, tolerance: f64, graph: &Bonded) -> Option<(Vec<usize>, f64)> {
+    let n = q.len();
+    let images: Vec<DVec3> = q.iter().map(|v| *m * *v).collect();
+    let mut pairs: Vec<(f64, usize, usize)> = Vec::new();
+    for (i, image) in images.iter().enumerate() {
+        let before = pairs.len();
+        for j in 0..n {
+            if z[j] == z[i] {
+                let d = image.distance(q[j]);
+                if d <= tolerance {
+                    pairs.push((d, i, j));
+                }
+            }
+        }
+        if pairs.len() == before {
+            return None;
+        }
+    }
+    pairs.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    let mut perm = vec![usize::MAX; n];
+    let mut taken = vec![false; n];
+    let mut worst: f64 = 0.0;
+    let mut left = n;
+    for (d, i, j) in pairs {
+        if perm[i] == usize::MAX && !taken[j] {
+            perm[i] = j;
+            taken[j] = true;
+            worst = worst.max(d);
+            left -= 1;
+            if left == 0 {
+                break;
+            }
+        }
+    }
+    if left > 0 || graph.sure.iter().any(|&(a, b)| !graph.bonded(perm[a], perm[b])) {
+        return None;
+    }
+    // An atom left in place must lie near what the operation leaves in place
+    // (its axis, plane or center): with a loose tolerance, a small turn
+    // moves an atom off the axis by less than the tolerance, and a C12 would
+    // pass through an octahedron.
+    let still = fixed_part(m);
+    if (0..n).any(|i| perm[i] == i && still.distance(q[i]) > tolerance) {
+        return None;
+    }
+    Some((perm, worst))
+}
+
+/// What an operation leaves in place.
+enum Fixed {
+    Everything,
+    Line(DVec3),
+    Plane(DVec3),
+    Center,
+}
+
+impl Fixed {
+    fn distance(&self, v: DVec3) -> f64 {
+        match self {
+            Fixed::Everything => 0.0,
+            Fixed::Line(u) => (v - *u * v.dot(*u)).length(),
+            Fixed::Plane(n) => v.dot(*n).abs(),
+            Fixed::Center => v.length(),
+        }
+    }
+}
+
+fn fixed_part(m: &DMat3) -> Fixed {
+    if m.determinant() > 0.0 {
+        let (axis, angle) = DQuat::from_mat3(m).to_axis_angle();
+        if angle.abs() < 1e-9 { Fixed::Everything } else { Fixed::Line(axis.normalize()) }
+    } else {
+        // An improper operation: -m is a proper rotation about the same axis;
+        // by pi for a reflection (that axis is the plane's normal).
+        let (axis, angle) = DQuat::from_mat3(&(-*m)).to_axis_angle();
+        if (angle.abs() - std::f64::consts::PI).abs() < 1e-6 { Fixed::Plane(axis.normalize()) } else { Fixed::Center }
+    }
 }
 
 fn rotation(axis: DVec3, order: u32) -> DMat3 {
@@ -608,9 +792,9 @@ fn icosahedron_axes() -> Vec<DVec3> {
 
 /// `b`'s matrix with its direction turned (in the plane of the two
 /// directions) so the angle between the two is exactly the nearest allowed
-/// one; `None` when no allowed angle is within 3 degrees. The inversion has
-/// no direction and is taken as it is.
-fn snapped(a: &Found, b: &Found) -> Option<DMat3> {
+/// one; `None` when no allowed angle is within `limit` degrees. The
+/// inversion has no direction and is taken as it is.
+fn snapped(a: &Found, b: &Found, limit: f64) -> Option<DMat3> {
     if a.direction == DVec3::ZERO || b.direction == DVec3::ZERO {
         return Some(b.matrix);
     }
@@ -618,7 +802,7 @@ fn snapped(a: &Found, b: &Found) -> Option<DMat3> {
     let cos = u.dot(v).clamp(-1.0, 1.0);
     let angle = cos.abs().acos().to_degrees();
     let target = allowed_angles().iter().copied().min_by(|x, y| (x - angle).abs().total_cmp(&(y - angle).abs()))?;
-    if (target - angle).abs() > 3.0 {
+    if (target - angle).abs() > limit {
         return None;
     }
     // The same line as `u`: the same direction exactly.
@@ -856,7 +1040,7 @@ fn jacobi_eigenvectors(mut a: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
 }
 
 /// The directions symmetry elements may have (unit, duplicates removed).
-fn candidate_directions(z: &[u32], q: &[DVec3]) -> Vec<DVec3> {
+fn candidate_directions(z: &[u32], q: &[DVec3], tolerance: f64) -> Vec<DVec3> {
     let moments: Vec<f64> = principal_axes(q).iter().map(|a| q.iter().map(|v| (*v - *a * v.dot(*a)).length_squared()).sum()).collect();
     let largest = moments.iter().copied().fold(0.0, f64::max).max(1e-9);
     let smallest = moments.iter().copied().fold(f64::MAX, f64::min);
@@ -864,7 +1048,7 @@ fn candidate_directions(z: &[u32], q: &[DVec3]) -> Vec<DVec3> {
     let mut raw: Vec<DVec3> = principal_axes(q).to_vec();
     raw.extend([DVec3::X, DVec3::Y, DVec3::Z]);
     raw.extend(q.iter().filter(|v| v.length() > FIND_TOLERANCE).copied());
-    for shell in shells(z, q) {
+    for shell in shells(z, q, tolerance) {
         for (a, &i) in shell.iter().enumerate() {
             for &j in &shell[a + 1..] {
                 raw.push(q[i] + q[j]);
@@ -879,7 +1063,7 @@ fn candidate_directions(z: &[u32], q: &[DVec3]) -> Vec<DVec3> {
         // shell): those span the faces and rings the axes go through.
         if spherical && shell.len() <= 120 {
             let shortest = shell.iter().enumerate().flat_map(|(a, &i)| shell[a + 1..].iter().map(move |&j| (i, j))).map(|(i, j)| q[i].distance(q[j])).fold(f64::MAX, f64::min);
-            let near = |i: usize, j: usize| q[i].distance(q[j]) <= 2.0 * shortest + FIND_TOLERANCE;
+            let near = |i: usize, j: usize| q[i].distance(q[j]) <= 2.0 * shortest + tolerance;
             for (a, &i) in shell.iter().enumerate() {
                 for (b, &j) in shell.iter().enumerate().skip(a + 1) {
                     if !near(i, j) {
@@ -930,15 +1114,15 @@ fn candidate_directions(z: &[u32], q: &[DVec3]) -> Vec<DVec3> {
     out
 }
 
-/// Atoms of one element at nearly the same distance from the center: the
-/// sets a symmetry operation permutes within.
-fn shells(z: &[u32], q: &[DVec3]) -> Vec<Vec<usize>> {
+/// Atoms of one element at nearly the same distance from the center (within
+/// `tolerance`): the sets a symmetry operation permutes within.
+fn shells(z: &[u32], q: &[DVec3], tolerance: f64) -> Vec<Vec<usize>> {
     let mut order: Vec<usize> = (0..q.len()).filter(|&i| q[i].length() > FIND_TOLERANCE).collect();
     order.sort_by(|&a, &b| z[a].cmp(&z[b]).then(q[a].length().total_cmp(&q[b].length())));
     let mut out: Vec<Vec<usize>> = Vec::new();
     for i in order {
         match out.last_mut() {
-            Some(shell) if z[shell[0]] == z[i] && (q[i].length() - q[*shell.last().unwrap()].length()).abs() <= FIND_TOLERANCE => shell.push(i),
+            Some(shell) if z[shell[0]] == z[i] && (q[i].length() - q[*shell.last().unwrap()].length()).abs() <= tolerance => shell.push(i),
             _ => out.push(vec![i]),
         }
     }

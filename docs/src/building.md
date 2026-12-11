@@ -181,6 +181,16 @@ Moves below about 0.01 Å can't be seen in the view: there the numbers and the d
 
 The list keeps only real choices. A lower group is left out unless it needs less than half the move of every higher group listed: a slightly irregular benzene offers D6h, not the twenty lower groups that each need nearly as much. Moves below 0.0001 Å count as none, so the rounding of a calculation's coordinates doesn't keep groups apart. **Show all groups** lists every group found instead, lower groups and other orientations of a group included, as other programs do. When the structure has no higher group nearby the section says so.
 
+### Rough drawings
+
+A molecule drawn by hand is often far from any group: an octahedral complex with every ligand a few tenths of an ångström off has nothing within 0.3 Å, and the section says "No higher symmetry within 0.3 Å". **Symmetrize...** then searches further, to 0.6, 1.0 and 1.5 Å in turn, and lists what the first of these finds together with what lies up to one step further (so a badly drawn benzene shows D6h, not only a lower group it happens to be nearer to). An amber note says how far it searched. With moves this large, look at the preview before applying it.
+
+So that a wide search can't pair atoms the wrong way (the O of one carbonyl with the O of another), the groups found this way must also send bonds onto bonds: each bond of a usual length must land on two atoms near enough to be bonded. Bonds missing from the drawing, or drawn too long, don't count against a group, and pieces that aren't bonded to each other (the two molecules of a water dimer) are free to map onto each other. Different orientations of the same group count once here, the closest kept.
+
+Averaging atoms over long distances makes the group exact but can leave odd bond lengths, so when **Apply** moves atoms more than 0.1 Å, Clean follows with the group kept, in the same edit: one **Undo** gives back the drawing. The status bar says "Symmetrized to Cs and cleaned (Cs kept)". The group the structure can reach is limited by its least symmetric part: five CO and a bent ligand on an Fe can be Cs at best, never C4v or Oh.
+
+The section also shows each metal's **Metal shape:** how far its donors are from the ideal shape for their number, as the root mean square angle between their directions and the shape's corners: "Fe1: octahedral, 12° off". For five donors (and four) both shapes are named when they are about as close: "Fe1: square pyramidal, 8° off (trigonal bipyramidal 14°)". An η ring counts as one donor taking a face, so ferrocene reads as octahedral. This helps when the molecule as a whole can't be symmetric because its ligands differ. **Clean (C)** with **Metals:** **Ideal** makes the shape ideal.
+
 The groups, rings, ligands and molecules of the Add section are exactly as symmetric as they nearly are in their sources (benzene D6h, a Cp ring C5v about its metal, a phenyl C2v about its bond), and groups and ligands are turned to the exact staggered or symmetric position, so what is built from them has its real point group: two Cp on an Fe give D5d, an arene and three CO on Cr give C3v.
 
 The point groups are checked against pymatgen on 29 structures, from water to C60 and from ideal geometries to real calculations ([File formats and what is validated](formats.md)).

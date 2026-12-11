@@ -251,6 +251,59 @@ fn existing_donors(molecule: &Molecule, bonds: &[(usize, usize)], metal: usize) 
     out
 }
 
+/// How close a metal's donors are to the ideal shapes for their number.
+#[derive(Debug, Clone)]
+pub struct ShapeFit {
+    pub metal: usize,
+    /// How many donors (an η ligand counts once).
+    pub donors: usize,
+    /// The shapes with that many corners, each with the root mean square
+    /// angle (degrees) between the donors' directions and its corners,
+    /// closest first.
+    pub shapes: Vec<(MetalShape, f64)>,
+}
+
+/// For each metal with two to six donors (`bonds`: the bonds drawn), how
+/// close they are to each ideal shape with as many corners: "octahedral,
+/// 12° off". An η ring of five or more takes a face of the octahedron and
+/// an allyl or diene an edge, as when ligands are added (ferrocene,
+/// piano stools), while that fits in six.
+pub fn metal_shapes(molecule: &Molecule, bonds: &[(usize, usize)]) -> Vec<ShapeFit> {
+    use MetalShape::*;
+    let mut out = Vec::new();
+    for metal in 0..molecule.atomic_numbers.len() {
+        if !is_metal(molecule.atomic_numbers[metal]) {
+            continue;
+        }
+        let existing = existing_donors(molecule, bonds, metal);
+        let e = existing.len();
+        if !(2..=6).contains(&e) {
+            continue;
+        }
+        let weight = |atoms: usize| match atoms {
+            0..=2 => 1,
+            3 | 4 => 2,
+            _ => 3,
+        };
+        let total: usize = existing.iter().map(|(atoms, _)| weight(atoms.len())).sum();
+        let weighted = total > e && total <= 6;
+        let donors: Vec<(DVec3, usize)> = existing.iter().map(|(atoms, d)| (*d, if weighted { weight(atoms.len()) } else { 1 })).collect();
+        let tries: &[MetalShape] = match if weighted { 6 } else { e } {
+            2 => &[Linear],
+            3 => &[Trigonal],
+            4 => &[Tetrahedral, SquarePlanar],
+            5 => &[TrigonalBipyramidal, SquarePyramidal],
+            _ => &[Octahedral],
+        };
+        let mut shapes: Vec<(MetalShape, f64)> = tries.iter().filter_map(|&shape| fit_shape(shape, &donors, &[], View::default()).map(|f| (shape, f.error))).collect();
+        shapes.sort_by(|a, b| a.1.total_cmp(&b.1));
+        if !shapes.is_empty() {
+            out.push(ShapeFit { metal, donors: e, shapes });
+        }
+    }
+    out
+}
+
 /// The 4×4 symmetric matrix's eigenvector of the largest eigenvalue
 /// (cyclic Jacobi).
 fn largest_eigenvector(mut a: [[f64; 4]; 4]) -> [f64; 4] {
