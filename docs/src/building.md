@@ -10,7 +10,7 @@ The **Build** window builds and changes a geometry: add atoms, groups, ligands a
 
 While the Build window is open, the view has a thin blue frame and the status bar is blue, starting with "Building:" and the name of the structure. Close the window (or click **Build** in the toolbar again) and the app is exactly as before.
 
-Clicks select atoms as always, and the edits act on the selection, in the order the atoms were clicked. <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes, <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> redoes, <kbd>Delete</kbd> deletes the selected atoms and <kbd>D</kbd> switches dragging atoms on or off. These keys work only while the Build window is open, and never while you type in a field. Every key and gesture of Build mode is also listed in [Mouse and keyboard](controls.md).
+Clicks select atoms as always, and the edits act on the selection, in the order the atoms were clicked. <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes, <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> redoes, <kbd>Delete</kbd> deletes the selected atoms (or, with no atoms selected, the selected bonds) and <kbd>D</kbd> switches dragging atoms on or off. These keys work only while the Build window is open, and never while you type in a field. Every key and gesture of Build mode is also listed in [Mouse and keyboard](controls.md).
 
 ## Edits go to a copy
 
@@ -128,6 +128,7 @@ With 2 atoms selected, **Turn** turns the second atom's side about their bond by
 
 - **Move**: moves the selected atoms by the x, y and z typed (empty means 0), along the molecule's own axes.
 - **Delete selected atoms**: deletes them and their bonds. Measurements that used them go too.
+- **Delete the bond** (shown when bonds are selected: click a bond to select it): deletes the selected bonds, so the two atoms are no longer bonded. The atoms stay where they are and no hydrogens are added. Unlike hiding a bond in the Molecule window, this changes the structure: what moves with an edit, Clean, Join and saved sessions all follow it.
 - **Element:** turns the selected atoms into the element clicked, or the one typed in **Other element:** and **Change**. Only the element changes: the hydrogens stay as they were.
 
 After an edit the bonds stay as they were, so a stretched bond stays drawn. **Bonds from distances** works them out again from the distances, as when a file is opened.

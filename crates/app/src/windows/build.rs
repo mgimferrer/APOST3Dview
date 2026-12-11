@@ -365,6 +365,10 @@ impl App {
                     }
                 }
             });
+            let label = if bonds == 1 { "Delete the bond" } else { "Delete the bonds" };
+            if ui.button(label).on_hover_text("Delete key (with no atoms selected). The atoms stay where they are, and no hydrogens are added.").clicked() {
+                self.delete_selected_bonds();
+            }
         }
         if !selected.is_empty() {
             ui.separator();

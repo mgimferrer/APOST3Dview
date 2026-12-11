@@ -41,6 +41,24 @@ pub fn delete_atoms(molecule: &Molecule, atoms: &[usize]) -> Deleted {
     Deleted { molecule: Molecule { atomic_numbers, positions, bonds }, atom_map, bond_map }
 }
 
+/// `molecule` without the bonds in `bonds` (0-based bond numbers); every
+/// atom stays where it is.
+pub fn delete_bonds(molecule: &Molecule, bonds: &[usize]) -> Deleted {
+    let mut bond_map = vec![None; molecule.bonds.len()];
+    let mut kept = Vec::new();
+    for (k, bond) in molecule.bonds.iter().enumerate() {
+        if !bonds.contains(&k) {
+            bond_map[k] = Some(kept.len());
+            kept.push(bond.clone());
+        }
+    }
+    Deleted {
+        molecule: Molecule { atomic_numbers: molecule.atomic_numbers.clone(), positions: molecule.positions.clone(), bonds: kept },
+        atom_map: (0..molecule.atomic_numbers.len()).map(Some).collect(),
+        bond_map,
+    }
+}
+
 /// `molecule` with the atoms in `atoms` turned into element `atomic_number`
 /// (positions and bonds unchanged).
 pub fn change_element(molecule: &Molecule, atoms: &[usize], atomic_number: u32) -> Molecule {
@@ -81,6 +99,18 @@ mod tests {
         assert!(d.molecule.bonds.iter().all(|b| b.atom_a == 1 || b.atom_b == 1));
         assert_eq!(d.bond_map.iter().filter(|b| b.is_some()).count(), 2);
         assert_eq!(d.molecule.positions[1], m.positions[3]);
+    }
+
+    #[test]
+    fn deleting_bonds_keeps_every_atom() {
+        let m = water_dimer();
+        let d = delete_bonds(&m, &[1]);
+        assert_eq!(d.molecule.atomic_numbers, m.atomic_numbers);
+        assert_eq!(d.molecule.positions, m.positions);
+        assert_eq!(d.atom_map, (0..6).map(Some).collect::<Vec<_>>());
+        assert_eq!(d.bond_map, vec![Some(0), None, Some(1), Some(2)]);
+        assert_eq!(d.molecule.bonds.len(), 3);
+        assert_eq!((d.molecule.bonds[1].atom_a, d.molecule.bonds[1].atom_b), (m.bonds[2].atom_a, m.bonds[2].atom_b));
     }
 
     #[test]

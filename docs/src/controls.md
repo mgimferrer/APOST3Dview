@@ -27,6 +27,7 @@ Only while the [Build window](building.md) is open. Closing it gives every key a
 | Undo the last edit | <kbd>Cmd</kbd>+<kbd>Z</kbd> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), or **Undo** |
 | Redo | <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>), or **Redo** |
 | Delete the selected atoms | <kbd>Delete</kbd> (or <kbd>Backspace</kbd>), or **Delete selected atoms** |
+| Delete the selected bonds (no atoms selected) | <kbd>Delete</kbd> (or <kbd>Backspace</kbd>), or **Delete the bond** |
 | Set a distance, angle or dihedral | Select 2, 3 or 4 atoms, type the value, <kbd>Enter</kbd> or **Set** |
 | Clean the geometry | <kbd>C</kbd>, or **Clean (C)** |
 | Clean a badly drawn structure from its bonds alone | <kbd>Shift</kbd>+<kbd>C</kbd>, or **Clean from bonds (Shift+C)** |

@@ -120,6 +120,29 @@ fn keys_set_a_selected_bonds_order_and_hydrogens_follow() {
 }
 
 #[test]
+fn a_clicked_bond_is_deleted_with_the_delete_key() {
+    let (mut harness, mid) = ethane_bond();
+    let atoms = harness.state().atomic_numbers().len();
+    let bonds = harness.state().drawn_bonds().len();
+    press(&mut harness, mid);
+    assert!(harness.query_all_by_label("Delete the bond").next().is_some(), "the button shows for a selected bond");
+    key(&mut harness, egui::Key::Delete);
+    // In the copy: the C-C bond gone, every atom kept where it was.
+    assert_eq!(harness.state().structure_labels().len(), 2);
+    assert_eq!(harness.state().atomic_numbers().len(), atoms);
+    let drawn = harness.state().drawn_bonds();
+    assert_eq!(drawn.len(), bonds - 1);
+    let z = harness.state().atomic_numbers();
+    assert!(!drawn.iter().any(|b| z[b[0] - 1] == 6 && z[b[1] - 1] == 6), "{drawn:?}");
+    harness.key_press_modifiers(Modifiers::COMMAND, egui::Key::Z);
+    harness.run_steps(3);
+    assert_eq!(harness.state().drawn_bonds().len(), bonds, "undo brings it back");
+    harness.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, egui::Key::Z);
+    harness.run_steps(3);
+    assert_eq!(harness.state().drawn_bonds().len(), bonds - 1, "redo");
+}
+
+#[test]
 fn adding_with_a_double_bond() {
     let mut harness = app_with(vec![example("C2H6-OSLO-2CH3").join("C2H6-OSLO-2CH3.fchk")]);
     open_build(&mut harness);

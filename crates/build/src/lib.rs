@@ -18,7 +18,7 @@ pub mod rebuild;
 pub mod sides;
 pub mod symmetry;
 
-pub use atoms::{change_element, delete_atoms, Deleted};
+pub use atoms::{change_element, delete_atoms, delete_bonds, Deleted};
 pub use depiction::{depiction, section, Binding, DepictedAtom, Depiction, GROUP_SECTIONS, LIGAND_SECTIONS, PI_SECTION};
 pub use clean::{clean, guess_bond_orders, is_metal, CleanOptions, Cleaned, KeptSymmetry};
 pub use internal::{

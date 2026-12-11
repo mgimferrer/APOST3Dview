@@ -409,7 +409,7 @@ impl App {
     }
 
     /// The Build window's keys, while it is open and no field has the
-    /// keyboard: undo, redo, delete the selected atoms.
+    /// keyboard: undo, redo, delete the selected atoms (or bonds).
     pub(crate) fn handle_build_keys(&mut self, ctx: &egui::Context) {
         if !self.building() || ctx.egui_wants_keyboard_input() {
             return;
@@ -487,8 +487,13 @@ impl App {
             self.rebuild_structure();
         }
         let delete = ctx.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace));
-        if delete && self.active_structure.is_some_and(|i| !self.structures[i].selected_atoms.is_empty()) {
-            self.delete_selected_atoms();
+        if delete && let Some(i) = self.active_structure {
+            // Atoms first (their bonds go with them); bonds alone otherwise.
+            if !self.structures[i].selected_atoms.is_empty() {
+                self.delete_selected_atoms();
+            } else if !self.structures[i].selected_bonds.is_empty() {
+                self.delete_selected_bonds();
+            }
         }
     }
 
@@ -554,6 +559,20 @@ impl App {
             }
             Ok(Edited::Deleted(apost3dview_build::delete_atoms(&s.molecule, &s.selected_atoms)))
         });
+    }
+
+    /// Deletes the selected bonds (atoms stay; no hydrogens are added).
+    pub(crate) fn delete_selected_bonds(&mut self) {
+        let count = self.active_structure.map_or(0, |i| self.structures[i].selected_bonds.len());
+        let done = self.edit(|s| {
+            if s.selected_bonds.is_empty() {
+                return Err("Select the bonds to delete first.".into());
+            }
+            Ok(Edited::Deleted(apost3dview_build::delete_bonds(&s.molecule, &s.selected_bonds)))
+        });
+        if done {
+            self.show_status(if count == 1 { "Bond deleted".to_string() } else { format!("{count} bonds deleted") });
+        }
     }
 
     pub(crate) fn change_selected_elements(&mut self, atomic_number: u32) {
