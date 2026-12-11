@@ -187,6 +187,7 @@ fn an_orca_file_gets_orca_functionals() {
     click(&mut harness, "Energy partitioning, IQA (ENPART)");
     assert!(harness.state().input_text().unwrap().contains("# ENPART\nHF\n#"), "{}", harness.state().input_text().unwrap());
     harness.get_by_label_contains("ENPART uses ORCA's functional by its libxc ids");
+    harness.get_by_label_contains("must have NoRI on its keyword line");
     harness.get_all(By::new().role(Role::ComboBox)).find(|n| n.value().as_deref() == Some("HF")).expect("functional menu").click_accesskit();
     harness.run_steps(2);
     assert!(harness.query_by_label("SVWN5").is_none(), "Gaussian's keywords are not offered");

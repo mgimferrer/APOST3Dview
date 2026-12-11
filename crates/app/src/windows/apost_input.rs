@@ -210,6 +210,16 @@ fn show_enpart_options(ui: &mut egui::Ui, draft: &mut InputDraft) {
             }
         }
     }
+    if orca {
+        // APOST-3D 5.0's docs, "Density fitting and ENPART": the reference
+        // energies then carry the fitting error, and the zero-error
+        // correction moves it into the atomic energies without a warning.
+        ui.label(
+            RichText::new("ENPART needs a calculation without density fitting: ORCA uses it by default for DFT (RI-J, RIJCOSX), so the calculation must have NoRI on its keyword line. Otherwise the fitting error ends up in the atomic energies, without a warning (orca2fchk.py says when it was used).")
+                .small()
+                .color(NOTICE),
+        );
+    }
     ui.horizontal(|ui| {
         ui.label("Two-electron grid");
         ui.selectable_value(&mut enpart.fast_grid, false, "Standard (150 \u{d7} 590)").on_hover_text("APOST-3D's default");
