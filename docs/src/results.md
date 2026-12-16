@@ -53,14 +53,26 @@ A pair quantity, such as a bond order or an interaction energy, is shown in one 
 
 - With one atom selected, **Add the strongest pairs of** adds its three pairs of largest magnitude (often its own bonds).
 - With two atoms selected, **Add pair** adds theirs, with its value on the button.
-- For a quantity between fragments, select an atom of each fragment.
 
 Each pair is listed with its value and a **×** to take it away, and **Remove all pairs** empties the list. **Drawn as:** chooses how they look:
 
-- **Lines**: a bonded pair's bond takes the pair's color; any other pair gets a thin line between the two atoms (or the centers of the two fragments). A line that would pass through another atom or fragment center bows around it.
-- **Bridges**: a translucent bridge around both atoms, or both fragments, in the pair's color.
+- **Lines**: a bonded pair's bond takes the pair's color; any other pair gets a thin line between the two atoms. A line that would pass through another atom bows around it.
+- **Bridges**: a translucent bridge around the two atoms, in the pair's color.
 
 All pairs are drawn equally thick: their color, on the scale fitted to the pairs shown (or a fixed one), and their value tell them apart. Each value sits beside its line, clear of it; when two would overlap, one moves a line up or down, and any value can be dragged in the view to another place. Sessions keep the pairs, how they are drawn and where their values were dragged.
+
+![Chosen pairs between atoms in the water dimer: O1's two bonds, the repulsive O1-O4 pair bowing around H6 and the hydrogen bond O1-H6](images/results-chosen-pairs.png)
+
+### Pairs between fragments
+
+For a quantity between fragments (an inter-fragment bond order or interaction energy), **Chosen pairs** works the same way, with fragments instead of atoms: select an atom of a fragment for its strongest pairs, or an atom of each of two fragments for their pair.
+
+- **Lines** go from one fragment's center to the other's. Fragments in no pair are drawn light gray.
+- **Bridges** enclose all the atoms of both fragments, joined between their centers.
+
+Two neighboring fragments are usually bonded, and then the line between their centers runs inside the bond between them: for such pairs, use **Bridges**. Lines suit fragments apart, such as two ligands across a metal. One or two pairs read best; with more, the bridges overlap. To see all the pairs of one fragment, **Seen from one** remains the clearer view.
+
+![A pair between fragments drawn as a bridge: the repulsive interaction between the two rings of ferrocene](images/results-fragment-pair.png)
 
 ## Colors, labels and the legend
 

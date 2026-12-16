@@ -119,3 +119,48 @@ fn fragment_pairs_bow_around_a_center_in_between() {
     let labels = harness.state().placed_labels(600.0, 450.0);
     assert!(labels.iter().any(|(text, _)| text == "+10.5"), "{labels:?}");
 }
+
+/// A chosen pair's value is dragged like a measurement label: it moves with
+/// the pointer, the view doesn't turn, and the session keeps the offset.
+#[test]
+fn a_pair_value_is_dragged_and_stays_there() {
+    use egui::{Event, Modifiers, PointerButton};
+    let mut harness = app_with(vec![example("H2O-Dimer-B3LYP").join("H2O-Dimer-B3LYP.apost.json")]);
+    harness.run_steps(2);
+    assert!(harness.state_mut().show_on_molecule("enpart.total.atoms"));
+    harness.run_steps(3);
+    harness.get_by_label("Chosen pairs").click_accesskit();
+    harness.run_steps(3);
+    harness.state_mut().select_atoms(&[0, 5]);
+    harness.run_steps(3);
+    harness.get_by_label("Add pair O1 - H6 (\u{2212}118.2)").click_accesskit();
+    harness.run_steps(3);
+    harness.state_mut().select_atoms(&[]);
+    harness.run_steps(4);
+    let find = |h: &egui_kittest::Harness<'static, apost3dview::App>| h.state().labels_in_view().into_iter().find(|(t, _)| t == "\u{2212}118.2").map(|(_, r)| r).unwrap_or_else(|| panic!("the value: {:?}", h.state().labels_in_view()));
+    let before = find(&harness);
+    let camera = harness.state().camera_state();
+    let (from, to) = (before.center(), before.center() + egui::vec2(60.0, 25.0));
+    harness.event(Event::PointerMoved(from));
+    harness.run_steps(1);
+    harness.event(Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    harness.run_steps(1);
+    for step in 1..=10 {
+        harness.event(Event::PointerMoved(from + (to - from) * step as f32 / 10.0));
+        harness.run_steps(1);
+    }
+    harness.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    harness.run_steps(3);
+    let after = find(&harness);
+    let moved = after.center() - before.center();
+    assert!((moved.x - 60.0).abs() < 6.0 && (moved.y - 25.0).abs() < 6.0, "moved by {moved:?}");
+    assert_eq!(harness.state().camera_state(), camera, "the view didn't turn");
+
+    let session = common::scratch_dir("chosen-pairs-drag").join("dragged.a3dview");
+    harness.state().save_session_to(&session).unwrap();
+    assert!(std::fs::read_to_string(&session).unwrap().contains("label_offset"));
+    let mut again = app_with(vec![session]);
+    again.run_steps(4);
+    let reopened = find(&again);
+    assert!((reopened.center() - after.center()).length() < 1.0, "{reopened:?} vs {after:?}");
+}

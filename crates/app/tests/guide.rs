@@ -670,6 +670,58 @@ fn energy_partitioning() {
     snap_tool_window(&mut guide, "iqa-window", "APOST-3D");
 }
 
+/// "Pair values: seen from one, or chosen pairs" (results.md): chosen
+/// pairs between atoms (the water dimer's hydrogen bond) and a pair between
+/// fragments drawn as a bridge (ferrocene's Cp-Cp).
+#[test]
+fn chosen_pairs() {
+    let mut guide = open_example("H2O-Dimer-B3LYP");
+    frame(&mut guide, 0.0, 0.0, 0.75);
+    choose(&mut guide, "Nothing", "Inter-atomic interaction energy (TFVC)");
+    for label in ["Pairs:", "Seen from one", "Chosen pairs"] {
+        sees(&guide, label);
+    }
+    click(&mut guide, "Chosen pairs");
+    for label in ["Drawn as:", "Lines", "Bridges"] {
+        sees(&guide, label);
+    }
+    guide.state_mut().select_atoms(&[0]);
+    guide.run_steps(3);
+    click(&mut guide, "Add the strongest pairs of O1");
+    guide.state_mut().select_atoms(&[0, 5]);
+    guide.run_steps(3);
+    guide.get_by_label_contains("Add pair O1 - H6").click_accesskit();
+    guide.run_steps(3);
+    sees(&guide, "Remove all pairs");
+    guide.state_mut().select_atoms(&[]);
+    settle(&mut guide);
+    snap_figure(&mut guide, "results-chosen-pairs", 1200, 750);
+
+    let mut guide = open_example("FeCp2-IQA-ALLPAIRS");
+    // From the side: the axis through the two rings' centers across the
+    // picture, seen a little from above.
+    let text = std::fs::read_to_string(example("FeCp2-IQA-ALLPAIRS").join("FeCp2-IQA-ALLPAIRS.apost.json")).unwrap();
+    let results = apost3dview_core::parse_apost_results(&text).unwrap();
+    let molecule = results.molecule.as_ref().unwrap();
+    let at = |i: usize| glam::Vec3::from_array(molecule.coordinates_bohr[i].map(|c| c as f32));
+    let center = |atoms: &[usize]| atoms.iter().map(|&a| at(a - 1)).sum::<glam::Vec3>() / atoms.len() as f32;
+    let rings: Vec<Vec<usize>> = results.fragments()[1..].iter().map(|f| f.atoms.iter().copied().filter(|&a| molecule.symbols[a - 1] == "C").collect()).collect();
+    let axis = center(&rings[1]) - center(&rings[0]);
+    guide.state_mut().set_view_orientation(orientation(axis.any_orthonormal_vector(), axis, 0.35, 0.0));
+    guide.state_mut().zoom_view(0.8);
+    guide.run_steps(2);
+    choose(&mut guide, "Nothing", "Inter-fragment interaction energy (TFVC)");
+    click(&mut guide, "Chosen pairs");
+    click(&mut guide, "Bridges");
+    guide.state_mut().select_atoms(&[1, 11]);
+    guide.run_steps(3);
+    guide.get_by_label_contains("Add pair 2 C5H5 - 3 C5H5").click_accesskit();
+    guide.run_steps(3);
+    guide.state_mut().select_atoms(&[]);
+    settle(&mut guide);
+    snap_figure(&mut guide, "results-fragment-pair", 1200, 750);
+}
+
 /// "Effective fragment orbitals and OSLOs".
 #[test]
 fn efos_and_oslos() {
