@@ -387,7 +387,7 @@ const PAIR_LINE_SCALE: f32 = 0.45;
 const BOND_RADIUS: f32 = 0.16;
 /// A bridge's radius between its two atoms (angstrom); around each atom it
 /// follows the atom.
-const BRIDGE_RADIUS: f32 = 0.3;
+pub(crate) const BRIDGE_RADIUS: f32 = 0.3;
 
 #[derive(Debug, Clone)]
 pub(crate) struct ValueLabel {

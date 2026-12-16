@@ -40,6 +40,12 @@ pub(crate) const EDGE_BIAS_ATOM_LABEL: f32 = 0.30;
 pub(crate) const VALUE_LABEL_EDGE: f32 = 0.40;
 /// The share of an atom that must be visible for its label to show.
 const MIN_VISIBLE_FRACTION: f32 = 0.3;
+/// A chosen pair's value, against other values: larger, since it stands
+/// alone beside its line and is the point of the picture.
+const PAIR_VALUE_SIZE: f32 = 1.35;
+/// The free space kept around a chosen pair's value (pixels of the live
+/// view), from atoms, bonds, lines, bridges and other values.
+const PAIR_VALUE_GAP: f32 = 4.0;
 /// A name above a value is this much smaller than the value.
 const NAME_OVER_VALUE: f32 = 0.8;
 /// A value on an atom, against one on a fragment (atoms are smaller and
@@ -160,19 +166,98 @@ impl App {
             && let (Ok(results), Some(view)) = (&attachment.results, attachment.view.as_ref())
         {
             values_on_atoms = scene.labels.iter().any(|l| matches!(l.anchor, LabelAnchor::Atom(_)));
+            // What a chosen pair's value must stay clear of, on screen:
+            // atoms (circles), bonds, pair lines and bridges (thick
+            // segments), and the values placed before it.
+            let gap = PAIR_VALUE_GAP * text_scale;
+            let mut circles: Vec<(Pos2, f32)> = Vec::new();
+            let mut segments: Vec<(Pos2, Pos2, f32)> = Vec::new();
+            let mut taken: Vec<Rect> = Vec::new();
+            if scene.labels.iter().any(|l| l.chosen.is_some()) {
+                for (a, &p) in molecule.positions.iter().enumerate() {
+                    if !structure.hidden_atoms.contains(&a)
+                        && let Some(c) = project(p)
+                    {
+                        circles.push((c, sizes.radius(a) / world_per_px(p)));
+                    }
+                }
+                let bond_radius = sizes.bond_radius.unwrap_or(0.0);
+                for (b, bond) in molecule.bonds.iter().enumerate() {
+                    if hidden_bonds.contains(&b) || structure.hidden_atoms.contains(&bond.atom_a) || structure.hidden_atoms.contains(&bond.atom_b) || bond_radius == 0.0 {
+                        continue;
+                    }
+                    let (pa, pb) = (molecule.positions[bond.atom_a], molecule.positions[bond.atom_b]);
+                    if let (Some(a), Some(b)) = (project(pa), project(pb)) {
+                        segments.push((a, b, bond_radius / world_per_px((pa + pb) * 0.5)));
+                    }
+                }
+                let mut path_segments = |a: usize, b: usize, on_fragments: bool, radius: f32| {
+                    if let Some(path) = crate::results_view::pair_path(results, molecule, a, b, on_fragments) {
+                        for w in path.windows(2) {
+                            if let (Some(p), Some(q)) = (project(w[0]), project(w[1])) {
+                                segments.push((p, q, radius / world_per_px((w[0] + w[1]) * 0.5)));
+                            }
+                        }
+                    }
+                };
+                for line in &scene.lines {
+                    path_segments(line.a, line.b, line.on_fragments, line.radius_scale * sizes.bond_radius.unwrap_or(0.16));
+                }
+                for bridge in &scene.bridges {
+                    // The drawn envelope reaches a little beyond its radius.
+                    path_segments(bridge.a, bridge.b, bridge.on_fragments, crate::results_view::BRIDGE_RADIUS + 0.25);
+                    let atoms: Vec<usize> = if bridge.on_fragments {
+                        [bridge.a, bridge.b].iter().filter_map(|&f| results.fragments().get(f)).flat_map(|f| f.atoms.iter().map(|a| a - 1)).collect()
+                    } else {
+                        vec![bridge.a, bridge.b]
+                    };
+                    for a in atoms {
+                        if let Some(&p) = molecule.positions.get(a)
+                            && let Some(c) = project(p)
+                        {
+                            circles.push((c, (sizes.radius_at_least_ball(a) + 0.2) / world_per_px(p)));
+                        }
+                    }
+                }
+            }
+            let free = |rect: Rect, taken: &[Rect]| -> bool {
+                let rect = rect.expand(gap);
+                let inside = viewport.shrink(4.0 * text_scale);
+                if !inside.contains_rect(rect) {
+                    return false;
+                }
+                let distance = |p: Pos2| {
+                    let q = Pos2::new(p.x.clamp(rect.left(), rect.right()), p.y.clamp(rect.top(), rect.bottom()));
+                    (p - q).length()
+                };
+                if circles.iter().any(|&(c, r)| distance(c) < r) {
+                    return false;
+                }
+                let crosses = |&(a, b, r): &(Pos2, Pos2, f32)| {
+                    let steps = ((b - a).length() / 3.0).ceil().max(1.0) as usize;
+                    (0..=steps).any(|k| distance(a + (b - a) * (k as f32 / steps as f32)) < r)
+                };
+                !segments.iter().any(crosses) && !taken.iter().any(|t| t.intersects(rect))
+            };
             for label in &scene.labels {
                 let on_atom = match label.anchor {
                     LabelAnchor::Atom(a) if structure.hidden_atoms.contains(&a) || !visible(a) => continue,
                     LabelAnchor::Atom(_) => true,
                     LabelAnchor::Pair(a, b, false) if [a, b].iter().any(|x| structure.hidden_atoms.contains(x)) => continue,
-                    // Between atoms: sized as values on atoms.
-                    LabelAnchor::Pair(_, _, on_fragments) => !on_fragments,
+                    LabelAnchor::Pair(..) => false,
                     LabelAnchor::Fragment(_) => false,
                 };
                 let pair = matches!(label.anchor, LabelAnchor::Pair(..));
                 let Some(position) = label_position(label.anchor, results, molecule, &sizes, eye) else { continue };
                 let wpp = world_per_px(position);
-                let px = text_scale * if on_atom { view.label_size * ATOM_VALUE_SIZE } else { view.label_size };
+                let px = text_scale
+                    * if on_atom {
+                        view.label_size * ATOM_VALUE_SIZE
+                    } else if pair {
+                        view.label_size * PAIR_VALUE_SIZE
+                    } else {
+                        view.label_size
+                    };
                 let focus = label.color == FOCUS_COLOR;
                 // The focus's name in ink like the others: gold text on a
                 // metal's orange (or on its gold envelope) read poorly; the
@@ -195,25 +280,46 @@ impl App {
                     lines.push(line(name, px * NAME_OVER_VALUE, ink));
                 }
                 lines.push(line(label.text.clone(), px, color));
-                // A pair's value beside its line, as a measurement beside
-                // its bond: across the line on screen, on the side away
-                // from the molecule's center, clear of it by a small gap;
-                // then wherever the user dragged it.
+                // A chosen pair's value beside its line, in the first spot
+                // that touches nothing (atoms, bonds, lines, bridges, other
+                // values): both sides of the line, nearest first, sliding
+                // along it if needed; then wherever the user dragged it.
                 let shift = match label.anchor {
                     LabelAnchor::Pair(i, j, on_fragments) => (|| {
                         let path = crate::results_view::pair_path(results, molecule, i, j, on_fragments)?;
                         let (pa, pb) = (project(path[0])?, project(*path.last()?)?);
+                        let middle = project(position)?;
                         let size = lines.iter().fold(Vec2::ZERO, |size, l| {
                             let (w, h) = label_extent(&self.glyph_atlas, &l.text, l.scale);
                             Vec2::new(size.x.max(w / wpp), size.y + h / wpp)
                         });
                         let along = (pb - pa).normalized();
                         let mut across = if along.length() > 0.5 { Vec2::new(-along.y, along.x) } else { Vec2::Y };
-                        if (project(position)? - molecule_center).dot(across) < 0.0 {
+                        if (middle - molecule_center).dot(across) < 0.0 {
                             across = -across;
                         }
-                        let clearance = label.clearance / wpp + 5.0 * text_scale;
-                        Some(across * (across.x.abs() * size.x / 2.0 + across.y.abs() * size.y / 2.0 + clearance))
+                        let length = (pb - pa).length();
+                        let half = |d: Vec2| d.x.abs() * size.x / 2.0 + d.y.abs() * size.y / 2.0;
+                        let clearance = label.clearance / wpp + gap;
+                        let mut first = None;
+                        // Near its own line first: sliding along it (both
+                        // sides) before moving away from it.
+                        for extra in [0.0, 10.0, 24.0, 42.0, 65.0, 90.0] {
+                            for slide in [0.0, -0.15, 0.15, -0.3, 0.3, -0.45, 0.45] {
+                                for side in [across, -across] {
+                                    let center = middle + along * (slide * length) + side * (half(side) + clearance + extra * text_scale);
+                                    let rect = Rect::from_center_size(center, size);
+                                    first.get_or_insert(center);
+                                    if free(rect, &taken) {
+                                        taken.push(rect);
+                                        return Some(center - middle);
+                                    }
+                                }
+                            }
+                        }
+                        let center = first?;
+                        taken.push(Rect::from_center_size(center, size));
+                        Some(center - middle)
                     })()
                     .unwrap_or(Vec2::ZERO)
                         + Vec2::new(label.offset[0], label.offset[1]) * text_scale,
@@ -227,9 +333,8 @@ impl App {
                     // The focused one first, then the nearest.
                     order: if focus { -1.0 } else { (position - eye).length() },
                     // A chosen pair's value is always shown (the user asked
-                    // for it); it moves a line up or down rather than cover
-                    // another label, and can be dragged.
-                    may_move: true,
+                    // for it), where it was placed above, and can be dragged.
+                    may_move: !pair,
                     required: pair,
                     measurement: None,
                     chosen: match label.anchor {
