@@ -594,9 +594,15 @@ fn pair_lines_scene(scene: &mut ResultsScene, results: &ApostResults, entry: &In
     let pairs: Vec<(usize, usize, f64)> = (0..n).flat_map(|i| (i + 1..n).map(move |j| (i, j))).filter_map(|(i, j)| m.get(i, j).map(|v| (i, j, v))).collect();
     let all: Vec<f64> = pairs.iter().map(|p| p.2).collect();
     let mut scale = fixed.get(&range_key(entry, false)).map(|s| s.scaled(factor)).unwrap_or_else(|| automatic_scale(entry, &all));
-    if let ColorScale::Diverging { log, reversed, .. } = &mut scale {
+    // The legend's half follows every pair drawn, not the one-sided row of
+    // a focus a fixed range may have been set for.
+    let both_signs = matches!(automatic_scale(entry, &all), ColorScale::Diverging { half: Half::Both, .. });
+    if let ColorScale::Diverging { log, reversed, half, .. } = &mut scale {
         *log = view.log_scale;
         *reversed = reversed_colors(entry, view);
+        if both_signs {
+            *half = Half::Both;
+        }
     }
     let largest = all.iter().fold(0.0f64, |a, v| a.max(v.abs()));
     let cut = largest * f64::from(view.line_threshold_percent) / 100.0;
