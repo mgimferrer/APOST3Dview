@@ -6,7 +6,7 @@
 //!
 //! Area: APOST-3D (see `areas.rs`).
 
-use apost3dview_core::{ApostResults, IndexEntry, Molecule, Quantity, QuantityKind, TableCell, TableColumn, TableObject};
+use apost3dview_core::{ApostResults, GeosDistance, IndexEntry, GEOS_DISTANCE_IDS, Molecule, Quantity, QuantityKind, TableCell, TableColumn, TableObject};
 use apost3dview_render::format_signed;
 use egui::RichText;
 
@@ -67,20 +67,51 @@ fn table_text(table: &TableObject, names: &[String], results: &ApostResults, mol
     text
 }
 
+/// The GEOS occupation distance's rows of the Key numbers: d_occ and, when
+/// the run tried a runner-up assignment, Delta d_occ (5 decimals).
+fn geos_distance_rows(ui: &mut egui::Ui, geos: GeosDistance) {
+    let source = match geos.from {
+        "rmsd" => " Computed from the rmsd of this older results file (APOST-3D 5.0) times the square root of the number of electrons.",
+        _ => "",
+    };
+    ui.label("d_occ").on_hover_text(format!(
+        "Occupation distance of the GEOS electron assignment: the root of the summed squared differences between the EFO occupations and the electrons assigned to them, over both densities, all fragments and EFOs. 0 for an ideal assignment.{source}"
+    ));
+    ui.label(RichText::new(format!("{:.5}", geos.d_occ)).monospace());
+    ui.end_row();
+    if let Some(delta) = geos.delta_d_occ {
+        ui.label("Delta d_occ").on_hover_text("How much larger d_occ is for the runner-up assignment: the larger, the clearer the GEOS assignment.");
+        ui.label(RichText::new(format!("{delta:.5}")).monospace());
+        ui.end_row();
+    }
+}
+
 impl App {
     /// The run's single numbers, in one short list.
     pub(crate) fn show_key_numbers(&mut self, ui: &mut egui::Ui) {
         let Some(structure) = self.active_structure.and_then(|i| self.structures.get(i)) else { return };
         let Some(Ok(results)) = structure.apost.results.as_ref().map(|a| &a.results) else { return };
-        // The energy partitioning's numbers are in its own section.
+        // The energy partitioning's numbers are in its own section. The
+        // GEOS occupation distance is shown as d_occ and Delta d_occ,
+        // whatever the file calls it (rmsd, rsd, d_occ), in place of its
+        // index entries.
+        let geos = results.geos_occupation_distance();
         let entries: Vec<&IndexEntry> =
             results.entries(QuantityKind::Scalar).filter(|e| (self.apost.list_other_values || !e.is_comparison()) && e.analysis.as_deref() != Some("enpart")).collect();
-        if entries.is_empty() {
+        let is_distance = |e: &IndexEntry| geos.is_some() && GEOS_DISTANCE_IDS.contains(&e.id.as_str());
+        let distance_at = entries.iter().position(|e| is_distance(e)).unwrap_or(entries.len());
+        let entries: Vec<&IndexEntry> = entries.into_iter().filter(|e| !is_distance(e)).collect();
+        if entries.is_empty() && geos.is_none() {
             return;
         }
         egui::CollapsingHeader::new(RichText::new("Key numbers").strong()).id_salt("apost_key_numbers").default_open(true).show(ui, |ui| {
             egui::Grid::new("apost_key_numbers_grid").num_columns(2).striped(true).spacing([12.0, 3.0]).show(ui, |ui| {
-                for entry in entries {
+                for (i, entry) in entries.iter().enumerate() {
+                    if i == distance_at
+                        && let Some(geos) = geos
+                    {
+                        geos_distance_rows(ui, geos);
+                    }
                     let Ok(Quantity::Scalar(value)) = results.quantity(entry) else { continue };
                     let decimals = entry.decimals.unwrap_or(4).min(6);
                     let text = match value {
@@ -92,6 +123,11 @@ impl App {
                     ui.label(&entry.title);
                     ui.label(RichText::new(format!("{text}{unit}")).monospace());
                     ui.end_row();
+                }
+                if distance_at >= entries.len()
+                    && let Some(geos) = geos
+                {
+                    geos_distance_rows(ui, geos);
                 }
             });
         });

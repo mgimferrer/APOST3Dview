@@ -608,7 +608,44 @@ impl OrbitalSet {
     }
 }
 
+/// The index entries of the GEOS occupation distance under every name it
+/// has had: `rmsd` (schema 1.0), `rsd` and `delta_rsd` (1.1, APOST-3D
+/// 5.0.1), `d_occ` and `delta_d_occ` (1.2, APOST-3D 5.0.2). A reader shows
+/// [`ApostResults::geos_occupation_distance`] in their place.
+pub const GEOS_DISTANCE_IDS: [&str; 5] = ["geos.rmsd", "geos.rsd", "geos.delta_rsd", "geos.d_occ", "geos.delta_d_occ"];
+
+/// How far the GEOS electron assignment is from the occupations it was
+/// made from: the occupation distance d_occ (the root of the summed squared
+/// deviations, over both densities, all fragments and EFOs) and Delta
+/// d_occ, how much farther the runner-up assignment is (`None` when no
+/// move was tried, and in files older than 1.1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GeosDistance {
+    pub d_occ: f64,
+    pub delta_d_occ: Option<f64>,
+    /// The key it was read from: "d_occ" (1.2), "rsd" (1.1) or "rmsd"
+    /// (1.0, multiplied by the square root of the number of electrons).
+    pub from: &'static str,
+}
+
 impl ApostResults {
+    /// The GEOS occupation distance, whichever schema wrote it: `d_occ` and
+    /// `delta_d_occ` (1.2), else `rsd` and `delta_rsd` (1.1), else `rmsd` x
+    /// sqrt(N) with N the number of electrons (1.0, no Delta). `None` without
+    /// a GEOS block or any of these numbers.
+    pub fn geos_occupation_distance(&self) -> Option<GeosDistance> {
+        let geos = self.raw.pointer("/analyses/geos")?;
+        let number = |key: &str| geos.get(key).and_then(Value::as_f64);
+        if let Some(d_occ) = number("d_occ") {
+            return Some(GeosDistance { d_occ, delta_d_occ: number("delta_d_occ"), from: "d_occ" });
+        }
+        if let Some(d_occ) = number("rsd") {
+            return Some(GeosDistance { d_occ, delta_d_occ: number("delta_rsd"), from: "rsd" });
+        }
+        let electrons = self.wavefunction.as_ref()?.n_electrons?;
+        number("rmsd").map(|rmsd| GeosDistance { d_occ: rmsd * f64::from(electrons).sqrt(), delta_d_occ: None, from: "rmsd" })
+    }
+
     /// The analysis orbital files this run wrote, with the label of each
     /// of their orbitals (brief 04's mapping): EOS alpha/beta EFOs, GEOS
     /// paired EFOs (then the negative ones) as alpha and unpaired as beta,
@@ -1112,6 +1149,39 @@ mod tests {
         });
         let r = parse_apost_results(&text).unwrap();
         assert_eq!(r.analysis_names(), vec!["populations"]);
+    }
+
+    /// The GEOS occupation distance of the 5.0.2 reference run
+    /// NaBH3--B3LYP-GEOS (20 electrons, as the dimer here), as APOST-3D
+    /// 5.0.2 (schema 1.2), 5.0.1 (1.1) and 5.0 (1.0) write it: every
+    /// version gives the same d_occ, Delta only from 1.1 on.
+    #[test]
+    fn geos_occupation_distance_from_every_schema_version() {
+        const RMSD: f64 = 0.2739273147983472;
+        const D_OCC: f64 = 1.225040193566177;
+        const DELTA: f64 = 0.199078602111745;
+        let with_geos = |version: &str, geos: Value| {
+            parse_apost_results(&edited(|v| {
+                v["schema_version"] = version.into();
+                v["analyses"]["geos"] = geos;
+            }))
+            .unwrap()
+            .geos_occupation_distance()
+        };
+        let v12 = with_geos("1.2", serde_json::json!({"rmsd": RMSD, "d_occ": D_OCC, "delta_d_occ": DELTA})).unwrap();
+        let v11 = with_geos("1.1", serde_json::json!({"rmsd": RMSD, "rsd": D_OCC, "delta_rsd": DELTA})).unwrap();
+        let v10 = with_geos("1.0", serde_json::json!({"rmsd": RMSD})).unwrap();
+        assert_eq!(v12, GeosDistance { d_occ: D_OCC, delta_d_occ: Some(DELTA), from: "d_occ" });
+        assert_eq!(v11, GeosDistance { d_occ: D_OCC, delta_d_occ: Some(DELTA), from: "rsd" });
+        assert_eq!(v10.from, "rmsd");
+        assert_eq!(v10.delta_d_occ, None);
+        assert!((v10.d_occ - D_OCC).abs() < 1e-12, "{} vs {D_OCC}", v10.d_occ);
+        // No move tried: Delta is null.
+        let no_move = with_geos("1.2", serde_json::json!({"rmsd": RMSD, "d_occ": D_OCC, "delta_d_occ": null})).unwrap();
+        assert_eq!(no_move.delta_d_occ, None);
+        // No GEOS, or no number at all.
+        assert_eq!(dimer().geos_occupation_distance(), None);
+        assert_eq!(with_geos("1.2", serde_json::json!({"rmsd": null, "d_occ": null})), None);
     }
 
     #[test]

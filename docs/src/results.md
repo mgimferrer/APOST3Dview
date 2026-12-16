@@ -20,7 +20,7 @@ From the top:
 - One line with the atomic definition, the wavefunction and the number of fragments, and **Run**, folded: the results file, the job, the APOST-3D version, when the run started, the wavefunction, the basis functions, the electrons, the energy and the analyses.
 - **On the molecule**: what is drawn on the molecule (below).
 - The values of what is shown, as a table, or for a pair quantity as a heat map with the strongest pairs.
-- **Key numbers**: the run's single numbers, such as the reliability index R of the oxidation states.
+- **Key numbers**: the run's single numbers, such as the reliability index R of the oxidation states. For GEOS, **d_occ** is how far the electron assignment is from the EFO occupations (0 for an ideal one), and **Delta d_occ** how much farther the runner-up assignment would be: the larger, the clearer the assignment.
 - **Tables**: the tables of the analyses (EFOs, OSLOs, frontier occupations), one at a time.
 - **Fragments**: the fragments as APOST-3D defined them, with their atoms. Click one to select its atoms in the view (<kbd>Cmd</kbd>-click or <kbd>Ctrl</kbd>-click adds them to the selection). Atoms in no fragment are named here, as a check that the fragments were defined as intended.
 - **Input** and **Text report**: APOST-3D's input and its text report, as they are, with **Copy** and **Copy all**.

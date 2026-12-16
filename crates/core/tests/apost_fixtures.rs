@@ -513,3 +513,73 @@ fn enpart_blocks_add_up() {
     assert!(cases >= 11, "{cases} ENPART cases");
     assert_eq!(fields, 2, "the two field runs");
 }
+
+/// APOST-3D 5.0.2 (schema 1.2) writes the GEOS occupation distance as
+/// `d_occ` and `delta_d_occ`, keeping `rmsd` = d_occ / sqrt(N) of schema
+/// 1.0: every GEOS reference run has both, they agree, and the same file
+/// rewritten as 1.1 (`rsd`, `delta_rsd`) or 1.0 (`rmsd` alone) gives the
+/// same d_occ.
+#[test]
+fn geos_occupation_distance_in_every_geos_run() {
+    let Some(dir) = fixtures_dir() else { return };
+    let mut checked = 0;
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        let Some(job) = path.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".apost.json")).map(str::to_string) else { continue };
+        let results = load(&dir, &job);
+        if results.analyses.as_ref().is_none_or(|a| !a.contains_key("geos")) {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(value["schema_version"], "1.2", "{job}");
+        let distance = results.geos_occupation_distance().unwrap_or_else(|| panic!("{job}: no d_occ"));
+        assert_eq!(distance.from, "d_occ", "{job}");
+        let geos = &value["analyses"]["geos"];
+        assert_eq!(Some(distance.d_occ), geos["d_occ"].as_f64(), "{job}");
+        assert_eq!(distance.delta_d_occ, geos["delta_d_occ"].as_f64(), "{job}");
+        // Index entries for both (Delta only when not null).
+        let ids: Vec<&str> = results.index.iter().map(|e| e.id.as_str()).collect();
+        assert!(ids.contains(&"geos.d_occ"), "{job}");
+        assert_eq!(ids.contains(&"geos.delta_d_occ"), distance.delta_d_occ.is_some(), "{job}");
+        if let Some(delta) = distance.delta_d_occ {
+            assert!((0.0..=6f64.sqrt() + 1e-12).contains(&delta), "{job}: Delta d_occ {delta}");
+        }
+
+        let rewritten = |f: &dyn Fn(&mut serde_json::Map<String, serde_json::Value>), version: &str| {
+            let mut v = value.clone();
+            v["schema_version"] = version.into();
+            f(v["analyses"]["geos"].as_object_mut().unwrap());
+            apost3dview_core::parse_apost_results(&v.to_string()).unwrap().geos_occupation_distance().unwrap()
+        };
+        let v11 = rewritten(
+            &|g| {
+                let d = g.remove("d_occ").unwrap();
+                let delta = g.remove("delta_d_occ").unwrap();
+                g.insert("rsd".into(), d);
+                g.insert("delta_rsd".into(), delta);
+            },
+            "1.1",
+        );
+        // (Written out and read back: serde_json's parser may change the
+        // last bit of a number.)
+        let close = |a: f64, b: f64| (a - b).abs() < 1e-14 * b.abs().max(1.0);
+        assert_eq!(v11.from, "rsd", "{job}");
+        assert!(close(v11.d_occ, distance.d_occ), "{job}");
+        assert!(match (v11.delta_d_occ, distance.delta_d_occ) {
+            (Some(a), Some(b)) => close(a, b),
+            (a, b) => a == b,
+        }, "{job}");
+        let v10 = rewritten(
+            &|g| {
+                g.remove("d_occ");
+                g.remove("delta_d_occ");
+            },
+            "1.0",
+        );
+        assert_eq!((v10.delta_d_occ, v10.from), (None, "rmsd"), "{job}");
+        assert!((v10.d_occ - distance.d_occ).abs() < 1e-10 * distance.d_occ.max(1.0), "{job}: {} from rmsd vs {}", v10.d_occ, distance.d_occ);
+        checked += 1;
+    }
+    assert_eq!(checked, 7, "the GEOS reference runs of APOST-3D 5.0.2");
+}

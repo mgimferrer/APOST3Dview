@@ -102,6 +102,14 @@ fn geos_efos() {
     let mut harness = open("CH3F-GEOS");
     menu_offers(&mut harness, "Nothing", &["GEOS oxidation states (TFVC)"]);
     harness.get_by_label("Key numbers");
+    // The GEOS occupation distance (APOST-3D 5.0.2) as d_occ and Delta
+    // d_occ, in place of the file's own entries (rmsd included).
+    harness.get_by_label("d_occ");
+    harness.get_by_label("0.56356");
+    harness.get_by_label("Delta d_occ");
+    harness.get_by_label("1.62977");
+    assert!(harness.query_by_label("RMSD of the GEOS electron assignment (TFVC)").is_none());
+    assert!(harness.query_by_label("Occupation distance d_occ of the GEOS electron assignment (TFVC)").is_none());
     harness.get_by_label("Surfaces").click_accesskit();
     harness.run_steps(2);
     choose(&mut harness, "SCF orbitals", "GEOS EFOs");
