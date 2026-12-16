@@ -632,6 +632,64 @@ fn ferrocene_iqa() {
     }
 }
 
+/// Fig. 5 (d, e), added in the revision (Reviewer 2, point 6): chosen pairs.
+/// (d) Between atoms, as lines: an Fe-C interaction, a C-C bond of the ring
+/// and the weak C...C pair between the two rings, on a logarithmic scale so
+/// the weak pair keeps its color. (e) The weak Cp-Cp pair between fragments
+/// as a bridge. The all-pairs run, ferrocene on its side.
+#[test]
+fn ferrocene_iqa_chosen_pairs() {
+    let (Some(dir), Some(out)) = (case_studies(), figures_dir()) else { return };
+    let results = dir.join("FeCp2/FeCp2-IQA-ALLPAIRS.apost.json");
+    let atoms = Atoms::of(&read_results(&results));
+    let axis = atoms.centroid(&atoms.fragments[2]) - atoms.centroid(&atoms.fragments[1]);
+    let carbons = |f: usize| atoms.fragments[f].iter().copied().filter(|&a| atoms.symbols[a] == "C").collect::<Vec<_>>();
+    let (ring, other) = (carbons(1), carbons(2));
+    // The carbon of the first ring most toward the viewer's top, its ring
+    // neighbour, and its nearest carbon on the other ring.
+    let up = axis.any_orthonormal_vector();
+    let c = *ring.iter().max_by(|&&a, &&b| atoms.positions[a].dot(up).total_cmp(&atoms.positions[b].dot(up))).unwrap();
+    let near = |set: &[usize]| *set.iter().filter(|&&a| a != c).min_by(|&&a, &&b| atoms.positions[a].distance(atoms.positions[c]).total_cmp(&atoms.positions[b].distance(atoms.positions[c]))).unwrap();
+    let neighbour = near(&ring);
+    // The weak pair between the rings from the far side of the first ring,
+    // so its line and value don't crowd the other two.
+    let far = *ring.iter().max_by(|&&a, &&b| atoms.positions[a].distance(atoms.positions[c]).total_cmp(&atoms.positions[b].distance(atoms.positions[c]))).unwrap();
+    let across = *other.iter().min_by(|&&a, &&b| atoms.positions[a].distance(atoms.positions[far]).total_cmp(&atoms.positions[b].distance(atoms.positions[far]))).unwrap();
+    let fe = atoms.of_element("Fe")[0];
+    // The rings left and right, the chosen ring bond upright in the picture
+    // (not toward the viewer), seen a little from above.
+    let bond = atoms.positions[neighbour] - atoms.positions[c];
+    let upright = orientation(bond - axis.normalize() * bond.dot(axis.normalize()), axis, 0.25, 0.35);
+    // The Cp-Cp bridge arching above the iron.
+    let arch = orientation(up, axis, 0.3, 0.25);
+    let parts = [
+        (
+            "ferrocene-iqa-atom-pairs",
+            "enpart.total.atoms",
+            format!("pairs = \"chosen\"\nchosen_atom_pairs = [{{ a = {fe}, b = {c} }}, {{ a = {c}, b = {neighbour} }}, {{ a = {far}, b = {across} }}]\n"),
+            true,
+        ),
+        ("ferrocene-iqa-fragment-pair", "enpart.total.fragments", "pairs = \"chosen\"\npair_style = \"bridges\"\nchosen_fragment_pairs = [{ a = 1, b = 2 }]\n".to_string(), false),
+    ];
+    for (name, id, pairs, hide_h) in parts {
+        // A log scale for the three very different values of (d); one value
+        // in (e) needs none.
+        let log = if hide_h { "log_scale = true\n" } else { "" };
+        let view = print_sized(&results_view(id, 0), 40.0, 1.7).replace("labels = true\n", &format!("labels = true\n{log}{pairs}"));
+        let mut structure = structure_patch(&atoms, false);
+        if hide_h {
+            structure.push_str(&format!("hidden_atoms = {}\n", toml_array(&atoms.hydrogens())));
+        }
+        let patch = format!("{FIGURE_LOOK}{structure}{view}");
+        let session = out.join(format!("{name}.a3dview"));
+        let (camera, zoom) = if hide_h { (upright, 0.8) } else { (arch, 1.1) };
+        let mut harness = build(vec![results.clone()], |_| {}, &session, &patch, camera, zoom);
+        eprintln!("{name}: {:?}", harness.state().legend_title());
+        save_png(&mut harness, &out.join(format!("{name}.png")), 1328, 1500);
+        harness.state().save_session_to(&session).unwrap();
+    }
+}
+
 /// Generates analysis orbitals of `set` one at a time, in this order, so
 /// that the surface list (and so the panels) follows it; `(row, beta)`
 /// 0-based in the channel's list.
