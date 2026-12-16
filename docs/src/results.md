@@ -43,9 +43,13 @@ Some values come from the diagonal or off-diagonal part of a matrix, and the men
 
 Values that follow from others (electron populations and counts, valences, overlap populations) and the Mulliken values printed for comparison in a run with another atomic definition are left out; tick **Also list other values**, at the end of the menu, to list them too.
 
-## Pair values: seen from one atom or fragment
+## Pair values: seen from one, or as lines
 
-A pair quantity, such as a bond order, can't be drawn on every pair at once in a readable way. APOST-3Dview shows it from one atom or fragment at a time: that one is drawn in gold and named in **Seen from**, and every other one takes the color of its value with it. Click another atom or fragment in the view, or choose it in **Seen from**, to see the values from there. A click on a fragment in the **Fragments** list, or on a row of the heat map or of the strongest pairs, does the same.
+A pair quantity, such as a bond order or an interaction energy, is shown in one of two ways, chosen in **Pairs:**.
+
+**Seen from one** (the default) shows it from one atom or fragment at a time: that one is drawn in gold and named in **Seen from**, and every other one takes the color of its value with it. Click another atom or fragment in the view, or choose it in **Seen from**, to see the values from there. A click on a fragment in the **Fragments** list, or on a row of the heat map or of the strongest pairs, does the same.
+
+**As lines** shows every pair at once: a line between the two atoms, or between the centers of the two fragments, in the color of its value and as thick as the value is large, with the value at its middle. Small values would crowd the picture, so pairs below a share of the largest value are left out: **smallest pair drawn, of the largest** sets that share (10% to start with), and a note under it says how many pairs are drawn. Lower it to bring in weak interactions, such as those between two ligands. While pairs between atoms are drawn as lines, the bonds are drawn thin, so every line shows over its bond. Fragments are shown in light gray, so their own colors don't compete with the values. A line that would pass through another atom or fragment center (the two rings of ferrocene through the iron, two ligands across a metal) bows around it. Sessions remember the choice and the share.
 
 ## Colors, labels and the legend
 

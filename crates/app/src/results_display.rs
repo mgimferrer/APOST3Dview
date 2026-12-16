@@ -9,7 +9,8 @@ use egui::{Pos2, Rect};
 
 use crate::app::App;
 use crate::results_view::{
-    bond_scales, build_scene, envelope_vertices, focus_target, fragment_envelopes, halo_instances, ResultsScene,
+    bond_scales, build_scene, envelope_vertices, focus_target, fragment_envelopes, halo_instances, line_target, pair_line_instances, ResultsScene,
+    LINES_BOND_SCALE,
 };
 use crate::state::LoadedStructure;
 
@@ -48,10 +49,15 @@ impl App {
         }
         let attachment = structure.apost.results.as_ref()?;
         let view = attachment.view.as_ref()?;
+        let results = attachment.results.as_ref().ok()?;
+        // Pairs of atoms as lines: the bonds thin, so every line shows.
+        if view.visible && line_target(results, view) == Some(false) {
+            return Some(vec![LINES_BOND_SCALE; structure.molecule.bonds.len()]);
+        }
         if !view.bond_thickness {
             return None;
         }
-        bond_scales(attachment.results.as_ref().ok()?, &structure.molecule)
+        bond_scales(results, &structure.molecule)
     }
 
     /// Rebuilds the envelopes and halos (and the bonds, for their
@@ -83,6 +89,7 @@ impl App {
         let mut vertices = Vec::new();
         let mut ranges = Vec::new();
         let mut halos = Vec::new();
+        let mut lines = Vec::new();
         let editing = self.editing_input();
         if let Some(active) = self.active_structure
             && editing
@@ -122,12 +129,14 @@ impl App {
                     (vertices, ranges) = envelope_vertices(&scene, meshes);
                 }
                 halos = halo_instances(&scene, &structure.molecule, &sizes, &structure.hidden_atoms);
+                lines = pair_line_instances(&scene, results, &structure.molecule, &structure.hidden_atoms);
 
             }
         }
         self.with_resources(|resources| {
             resources.update_envelopes(&self.render_state.device, &vertices, &ranges);
             resources.update_halos(&self.render_state.device, &halos);
+            resources.update_pair_lines(&self.render_state.device, &lines);
         });
     }
 

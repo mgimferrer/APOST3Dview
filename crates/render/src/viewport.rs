@@ -286,6 +286,10 @@ pub struct ViewportResources {
     atom_highlight_instances: Option<(wgpu::Buffer, u32)>,
     bond_highlight_instances: Option<(wgpu::Buffer, u32)>,
     measurement_instances: Option<(wgpu::Buffer, u32)>,
+    /// Pair quantities drawn as lines between atoms or fragment centers
+    /// (APOST-3D results, on request): sticks in the value's color, as
+    /// thick as the value is large. None (nothing drawn) unless asked for.
+    pair_line_instances: Option<(wgpu::Buffer, u32)>,
 
     // Isosurfaces (orbitals, densities, cube files): an ordinary
     // rasterized/lit triangle mesh (Surface Nets output), not a raymarched
@@ -841,6 +845,7 @@ impl ViewportResources {
             atom_highlight_instances: None,
             bond_highlight_instances: None,
             measurement_instances: None,
+            pair_line_instances: None,
             isosurface_pipeline,
             isosurface_pipeline_ao,
             isosurface_gbuffer_pipeline,
@@ -956,6 +961,19 @@ impl ViewportResources {
             usage: wgpu::BufferUsages::VERTEX,
         });
         self.measurement_instances = Some((buffer, data.len() as u32));
+    }
+
+    /// Sets the pair lines (cylinder instances built by the caller, each in
+    /// its own color and thickness); empty: none drawn.
+    pub fn update_pair_lines(&mut self, device: &wgpu::Device, lines: &[BondInstance]) {
+        self.pair_line_instances = (!lines.is_empty()).then(|| {
+            let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("pair_line_instance_buffer"),
+                contents: bytemuck::cast_slice(lines),
+                usage: wgpu::BufferUsages::VERTEX,
+            });
+            (buffer, lines.len() as u32)
+        });
     }
 
     /// Rebuilds the label glyph-instance buffer. Called every frame
@@ -1108,6 +1126,8 @@ impl ViewportResources {
         // real bonds (via the same pipeline, reusing its dashed-thin-line
         // path), so they correctly interleave with the molecule.
         self.draw_cylinders(render_pass, &self.cylinder_pipeline, &self.measurement_instances);
+        // Pair lines: opaque and depth-tested like the measurement lines.
+        self.draw_cylinders(render_pass, &self.cylinder_pipeline, &self.pair_line_instances);
 
         // 3D labels (atom tags, measurement values) — real depth-tested
         // billboard glyph quads, drawn opaque-ish (alpha-to-coverage, see

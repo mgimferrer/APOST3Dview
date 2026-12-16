@@ -159,8 +159,12 @@ impl App {
                 let on_atom = match label.anchor {
                     LabelAnchor::Atom(a) if structure.hidden_atoms.contains(&a) || !visible(a) => continue,
                     LabelAnchor::Atom(_) => true,
+                    LabelAnchor::Pair(a, b, false) if [a, b].iter().any(|x| structure.hidden_atoms.contains(x)) => continue,
+                    // Between atoms: sized as values on atoms.
+                    LabelAnchor::Pair(_, _, on_fragments) => !on_fragments,
                     LabelAnchor::Fragment(_) => false,
                 };
+                let pair = matches!(label.anchor, LabelAnchor::Pair(..));
                 let Some(position) = label_position(label.anchor, results, molecule, &sizes, eye) else { continue };
                 let wpp = world_per_px(position);
                 let px = text_scale * if on_atom { view.label_size * ATOM_VALUE_SIZE } else { view.label_size };
@@ -177,10 +181,11 @@ impl App {
                     halo: Halo { color: background, width: 0.2 },
                 };
                 let mut lines = Vec::new();
-                if view.names && !focus {
+                if view.names && !focus && !pair {
                     let name = match label.anchor {
                         LabelAnchor::Atom(a) => self.atom_name_text(molecule, a, true),
                         LabelAnchor::Fragment(f) => results.fragments().get(f).map(|f| crate::names::fragment_name(f, &molecule.atomic_numbers)).unwrap_or_default(),
+                        LabelAnchor::Pair(..) => String::new(),
                     };
                     lines.push(line(name, px * NAME_OVER_VALUE, ink));
                 }

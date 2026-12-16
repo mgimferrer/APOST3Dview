@@ -11,7 +11,7 @@ use egui::{Color32, RichText, Sense};
 use crate::app::App;
 use crate::names::{atom_name, fragment_name};
 use crate::util::rgb_to_color32;
-use crate::results_view::{build_scene, display_unit, enpart_term, enpart_term_name, is_energy, scaled_quantity, reversed_colors, EnergyUnit, focus_target, choice_label, grouped_entries, is_secondary, matrix_meanings, range_key, shows_diagonal, shown_entry, ResultsView, Shown, FOCUS_COLOR};
+use crate::results_view::{build_scene, display_unit, enpart_term, enpart_term_name, is_energy, scaled_quantity, reversed_colors, EnergyUnit, focus_target, pair_target, PairDisplay, choice_label, grouped_entries, is_secondary, matrix_meanings, range_key, shows_diagonal, shown_entry, ResultsView, Shown, FOCUS_COLOR};
 
 fn shown_label(results: &ApostResults, view: &ResultsView) -> String {
     match &view.shown {
@@ -95,6 +95,20 @@ impl App {
 
         let entry = shown_entry(results, view).cloned();
         if let Some(entry) = &entry {
+            if let Some(on_fragments) = pair_target(results, view) {
+                let what = if on_fragments { "fragment centers" } else { "atoms" };
+                ui.horizontal(|ui| {
+                    ui.label("Pairs:");
+                    ui.selectable_value(&mut view.pairs, PairDisplay::Focus, "Seen from one")
+                        .on_hover_text("The values of one atom or fragment with all the others, on their halos or envelopes");
+                    ui.selectable_value(&mut view.pairs, PairDisplay::Lines, "As lines")
+                        .on_hover_text(format!("Every pair at once, as a line between the two {what}, in its value's color and as thick as the value is large"));
+                });
+                if view.pairs == PairDisplay::Lines {
+                    ui.add(egui::Slider::new(&mut view.line_threshold_percent, 0.0..=90.0).suffix(" %").text("smallest pair drawn, of the largest"))
+                        .on_hover_text("Pairs whose value is smaller than this share of the largest one are left out");
+                }
+            }
             if let Some(on_fragments) = focus_target(results, view) {
                 let count = if on_fragments { results.fragments().len() } else { molecule.atomic_numbers.len() };
                 let name = |i: usize| if on_fragments { fragment_name(&results.fragments()[i], &molecule.atomic_numbers) } else { atom_name(&molecule.atomic_numbers, i) };

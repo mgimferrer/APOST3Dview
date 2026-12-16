@@ -75,6 +75,33 @@ pub(crate) struct ResultsView {
     /// diagonal means nothing (`diagonal_meaning`).
     #[serde(default)]
     pub(crate) diagonal: bool,
+    /// For a pair quantity: seen from one atom or fragment (the focus
+    /// view, the default) or every pair at once as lines (Reviewer 2 of
+    /// the Chemistry-Methods manuscript, 2026-12-16).
+    #[serde(default)]
+    pub(crate) pairs: PairDisplay,
+    /// As lines: pairs whose magnitude is below this share of the largest
+    /// (in percent) are left out.
+    #[serde(default = "default_line_threshold")]
+    pub(crate) line_threshold_percent: f32,
+}
+
+/// How a pair quantity (a matrix's off-diagonal) is shown.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PairDisplay {
+    /// One row of the matrix: the others colored by their value with the
+    /// focused atom or fragment.
+    #[default]
+    Focus,
+    /// Every pair above a threshold as a line between the two atoms (or
+    /// fragment centers), in the value's color, as thick as the value is
+    /// large, with the value at its middle.
+    Lines,
+}
+
+fn default_line_threshold() -> f32 {
+    10.0
 }
 
 /// How energies are shown. kcal/mol by default: what chemists read
@@ -180,6 +207,8 @@ impl ResultsView {
             energy_unit: EnergyUnit::default(),
             diagonal: false,
             names: true,
+            pairs: PairDisplay::Focus,
+            line_threshold_percent: default_line_threshold(),
         }
     }
 }
@@ -257,12 +286,34 @@ fn automatic_decimals(values: &[f64], energy: Option<EnergyUnit>) -> usize {
     }
 }
 
-/// Where a value label sits: beside a fragment or on an atom.
+/// Where a value label sits: beside a fragment, on an atom, or at the
+/// middle of a pair's line.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum LabelAnchor {
     Fragment(usize),
     Atom(usize),
+    /// The line between two atoms (or two fragments, `true`).
+    Pair(usize, usize, bool),
 }
+
+/// A pair drawn as a line: its two atoms (or fragments), its color, and
+/// its thickness as a multiple of the bond radius.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PairLine {
+    pub(crate) a: usize,
+    pub(crate) b: usize,
+    pub(crate) on_fragments: bool,
+    pub(crate) color: [f32; 3],
+    pub(crate) radius_scale: f32,
+}
+
+/// The thinnest and thickest pair lines, as multiples of the bond radius:
+/// the thinnest still shows over a bond drawn thin (`LINES_BOND_SCALE`).
+const LINE_THINNEST: f32 = 0.45;
+const LINE_THICKEST: f32 = 2.0;
+/// While pairs between atoms are drawn as lines, the bonds are drawn this
+/// thin (times the bond radius), so every line shows over its bond.
+pub(crate) const LINES_BOND_SCALE: f32 = 0.35;
 
 #[derive(Debug, Clone)]
 pub(crate) struct ValueLabel {
@@ -285,6 +336,8 @@ pub(crate) struct ResultsScene {
     /// Notes for the window about what is shown (IQA: the focus's own
     /// self-energy, what "≈" marks).
     pub(crate) notes: Vec<String>,
+    /// Pairs drawn as lines.
+    pub(crate) lines: Vec<PairLine>,
 }
 
 /// An ENPART term matrix id, "enpart.<term>.atoms|fragments", as
@@ -428,6 +481,10 @@ pub(crate) fn build_scene(results: &ApostResults, molecule: &Molecule, view: &Re
             let (factor, unit) = display_unit(entry, view);
             let quantity = scaled_quantity(quantity, factor);
             let diagonal = shows_diagonal(results, view);
+            if let (Quantity::Matrix(m), Some(_)) = (&quantity, line_target(results, view)) {
+                pair_lines_scene(&mut scene, results, entry, m, view, fixed, factor, unit);
+                return scene;
+            }
             let (values, focus): (Vec<f64>, Option<usize>) = match &quantity {
                 Quantity::Scalar(_) | Quantity::Table(_) => return scene,
                 Quantity::Vector(v) => (v.iter().map(|x| x.unwrap_or(0.0)).collect(), None),
@@ -525,6 +582,172 @@ pub(crate) fn build_scene(results: &ApostResults, molecule: &Molecule, view: &Re
     scene
 }
 
+/// The scene for a pair quantity drawn as lines: every pair (i < j) whose
+/// magnitude reaches the threshold, colored on the scale of all the pairs,
+/// as thick as it is large, its value at the line's middle. Fragments are
+/// shown by neutral envelopes (their palette colors would compete with the
+/// value colors); atoms by nothing more than the atoms.
+#[allow(clippy::too_many_arguments)]
+fn pair_lines_scene(scene: &mut ResultsScene, results: &ApostResults, entry: &IndexEntry, m: &MatrixObject, view: &ResultsView, fixed: &BTreeMap<String, ColorScale>, factor: f64, unit: Option<&str>) {
+    let on_fragments = entry.kind.on_fragments();
+    let n = m.values.len();
+    let pairs: Vec<(usize, usize, f64)> = (0..n).flat_map(|i| (i + 1..n).map(move |j| (i, j))).filter_map(|(i, j)| m.get(i, j).map(|v| (i, j, v))).collect();
+    let all: Vec<f64> = pairs.iter().map(|p| p.2).collect();
+    let mut scale = fixed.get(&range_key(entry, false)).map(|s| s.scaled(factor)).unwrap_or_else(|| automatic_scale(entry, &all));
+    if let ColorScale::Diverging { log, reversed, .. } = &mut scale {
+        *log = view.log_scale;
+        *reversed = reversed_colors(entry, view);
+    }
+    let largest = all.iter().fold(0.0f64, |a, v| a.max(v.abs()));
+    let cut = largest * f64::from(view.line_threshold_percent) / 100.0;
+    let kept: Vec<(usize, usize, f64)> = pairs.into_iter().filter(|p| largest > 0.0 && p.2.abs() >= cut && p.2.abs() > 0.0).collect();
+    let energy = unit.map(|_| view.energy_unit);
+    let kept_values: Vec<f64> = kept.iter().map(|p| p.2).collect();
+    let decimals = view.decimals.unwrap_or_else(|| automatic_decimals(&kept_values, energy));
+    let signed = matches!(scale, ColorScale::Diverging { .. });
+    let format = |v: f64| if signed { format_signed(v, decimals) } else { format!("{v:.decimals$}") };
+    let enpart = enpart_term(&entry.id).and_then(|_| results.enpart());
+    let fragments = results.fragments();
+    let approximate = |i: usize, j: usize| match &enpart {
+        Some(e) if !on_fragments => e.is_multipolar(i, j),
+        Some(e) => fragments.get(i).zip(fragments.get(j)).is_some_and(|(a, b)| e.has_multipolar_pair(a, b)),
+        None => false,
+    };
+    for &(i, j, v) in &kept {
+        let t = (v.abs() / largest) as f32;
+        scene.lines.push(PairLine { a: i, b: j, on_fragments, color: scale.color(v), radius_scale: LINE_THINNEST + (LINE_THICKEST - LINE_THINNEST) * t });
+        if view.labels {
+            let text = if approximate(i, j) { format!("\u{2248}{}", format(v)) } else { format(v) };
+            scene.labels.push(ValueLabel { text, anchor: LabelAnchor::Pair(i, j, on_fragments), color: [0.0; 3] });
+        }
+    }
+    if on_fragments {
+        let gray = crate::results::UNASSIGNED_COLOR.map(|c| c as f32 / 255.0);
+        scene.envelopes = (0..fragments.len()).map(|f| (f, gray)).collect();
+    }
+    let shown = format!("{} of {} pairs drawn: those at least {}% of the largest ({}).", kept.len(), all.len(), view.line_threshold_percent.round(), format(largest));
+    scene.notes.push(shown);
+    if kept.iter().any(|&(i, j, _)| approximate(i, j)) {
+        scene.notes.push(if on_fragments {
+            "\u{2248}: includes atom pairs from the multipolar expansion (approximate exchange-correlation).".to_string()
+        } else {
+            "\u{2248}: pair from the multipolar expansion (approximate exchange-correlation).".to_string()
+        });
+    }
+    let title = choice_label(results, entry, false);
+    let title = match unit {
+        Some(unit) => format!("{title}, {unit}"),
+        None => title,
+    };
+    let title = if matches!(scale, ColorScale::Diverging { log: true, .. }) { format!("{title}, log scale") } else { title };
+    scene.caption = Some(title.clone());
+    let legend_decimals = if energy.is_some() { decimals } else { decimals.min(3) };
+    scene.legend = Some(Legend { title, scale, decimals: legend_decimals, size: view.legend_size });
+}
+
+/// The center of fragment `f` (0-based): the mean of its atoms' positions.
+pub(crate) fn fragment_center(results: &ApostResults, molecule: &Molecule, f: usize) -> Option<Vec3> {
+    let atoms: Vec<Vec3> = results.fragments().get(f)?.atoms.iter().filter_map(|a| molecule.positions.get(a - 1).copied()).collect();
+    (!atoms.is_empty()).then(|| atoms.iter().copied().sum::<Vec3>() / atoms.len() as f32)
+}
+
+/// A pair line passing closer than this (angstrom) to another atom (or
+/// fragment center) bows around it.
+const LINE_CLEARANCE: f32 = 0.7;
+/// Segments of a bowed line.
+const ARC_SEGMENTS: usize = 16;
+
+/// The points a pair's line goes through: straight from one end to the
+/// other (two points), or, when the straight line would pass through
+/// another atom or fragment center (ferrocene's Cp-Cp through Fe, two
+/// ligands trans to each other), an arc bowed to the side with most room.
+/// The ends are the atoms or the fragments' centers.
+pub(crate) fn pair_path(results: &ApostResults, molecule: &Molecule, i: usize, j: usize, on_fragments: bool) -> Option<Vec<Vec3>> {
+    let end = |k: usize| if on_fragments { fragment_center(results, molecule, k) } else { molecule.positions.get(k).copied() };
+    let (a, b) = (end(i)?, end(j)?);
+    let obstacles: Vec<Vec3> = if on_fragments {
+        (0..results.fragments().len()).filter(|&k| k != i && k != j).filter_map(end).collect()
+    } else {
+        molecule.positions.iter().enumerate().filter(|&(k, _)| k != i && k != j).map(|(_, p)| *p).collect()
+    };
+    let axis = b - a;
+    let length = axis.length();
+    if length < 1e-5 {
+        return None;
+    }
+    let along = axis / length;
+    let blocked = obstacles.iter().any(|&p| {
+        let t = (p - a).dot(along);
+        t > 0.1 * length && t < 0.9 * length && (p - a - along * t).length() < LINE_CLEARANCE
+    });
+    if !blocked {
+        return Some(vec![a, b]);
+    }
+    // Bow to the side whose apex is farthest from every atom.
+    let height = (0.35 * length).max(1.5);
+    let middle = (a + b) * 0.5;
+    let first = along.any_orthonormal_vector();
+    let second = along.cross(first);
+    let side = (0..24)
+        .map(|k| {
+            let angle = k as f32 * std::f32::consts::TAU / 24.0;
+            first * angle.cos() + second * angle.sin()
+        })
+        .max_by(|u, v| {
+            let room = |d: &Vec3| molecule.positions.iter().map(|p| p.distance(middle + *d * height)).fold(f32::MAX, f32::min);
+            room(u).total_cmp(&room(v))
+        })?;
+    // A quadratic Bezier whose middle is `height` out from the line.
+    let control = middle + side * (2.0 * height);
+    Some(
+        (0..=ARC_SEGMENTS)
+            .map(|k| {
+                let t = k as f32 / ARC_SEGMENTS as f32;
+                a * (1.0 - t) * (1.0 - t) + control * (2.0 * t * (1.0 - t)) + b * t * t
+            })
+            .collect(),
+    )
+}
+
+/// Whether one end of a pair line is hidden: a hidden atom, or a fragment
+/// whose atoms are all hidden.
+fn end_hidden(results: &ApostResults, hidden: &std::collections::HashSet<usize>, i: usize, on_fragments: bool) -> bool {
+    if on_fragments {
+        results.fragments().get(i).is_none_or(|f| f.atoms.iter().all(|a| hidden.contains(&(a - 1))))
+    } else {
+        hidden.contains(&i)
+    }
+}
+
+/// The cylinder instances of `scene`'s pair lines (lines to a hidden atom
+/// left out); a bowed line is a chain of short sticks.
+pub(crate) fn pair_line_instances(scene: &ResultsScene, results: &ApostResults, molecule: &Molecule, hidden: &std::collections::HashSet<usize>) -> Vec<apost3dview_render::BondInstance> {
+    let mut instances = Vec::new();
+    for line in &scene.lines {
+        if end_hidden(results, hidden, line.a, line.on_fragments) || end_hidden(results, hidden, line.b, line.on_fragments) {
+            continue;
+        }
+        let Some(path) = pair_path(results, molecule, line.a, line.b, line.on_fragments) else { continue };
+        for pair in path.windows(2) {
+            let segment = pair[1] - pair[0];
+            let length = segment.length();
+            if length < 1e-5 {
+                continue;
+            }
+            instances.push(apost3dview_render::BondInstance {
+                center: ((pair[0] + pair[1]) * 0.5).to_array(),
+                // A little longer, so the sticks of an arc join without gaps.
+                length: if path.len() > 2 { length * 1.08 } else { length },
+                axis: (segment / length).to_array(),
+                dashed: 0.0,
+                color: line.color,
+                radius_scale: line.radius_scale,
+            });
+        }
+    }
+    instances
+}
+
 /// A fragment's palette color as sRGB in [0, 1].
 pub(crate) fn fragment_rgb(position: usize) -> [f32; 3] {
     fragment_color(position).map(|v| v as f32 / 255.0)
@@ -609,6 +832,12 @@ pub(crate) fn label_position(anchor: LabelAnchor, results: &ApostResults, molecu
         LabelAnchor::Atom(a) => {
             let p = *molecule.positions.get(a)?;
             Some(p + (eye - p).normalize_or_zero() * (sizes.radius_at_least_ball(a) + HALO_MARGIN + 0.05))
+        }
+        LabelAnchor::Pair(i, j, on_fragments) => {
+            let path = pair_path(results, molecule, i, j, on_fragments)?;
+            let middle = if path.len() == 2 { (path[0] + path[1]) * 0.5 } else { path[path.len() / 2] };
+            // In front of the line (at most twice the thickest bond).
+            Some(middle + (eye - middle).normalize_or_zero() * 0.4)
         }
         LabelAnchor::Fragment(f) => {
             let atoms: Vec<Vec3> = results.fragments().get(f)?.atoms.iter().filter_map(|a| molecule.positions.get(a - 1).copied()).collect();
@@ -759,6 +988,18 @@ pub(crate) fn grouped_entries(results: &ApostResults, include_other: bool) -> Ve
 /// Whether the shown quantity is a pair quantity on fragments (`Some(true)`)
 /// or atoms (`Some(false)`): clicks then choose the focus.
 pub(crate) fn focus_target(results: &ApostResults, view: &ResultsView) -> Option<bool> {
+    pair_target(results, view).filter(|_| view.pairs == PairDisplay::Focus)
+}
+
+/// Whether pairs are drawn as lines: on fragments (`Some(true)`) or atoms.
+pub(crate) fn line_target(results: &ApostResults, view: &ResultsView) -> Option<bool> {
+    pair_target(results, view).filter(|_| view.pairs == PairDisplay::Lines)
+}
+
+/// Whether the shown quantity's pairs are on fragments (`Some(true)`) or
+/// atoms (`Some(false)`), however they are drawn: `None` for anything else
+/// (a vector, a matrix's diagonal).
+pub(crate) fn pair_target(results: &ApostResults, view: &ResultsView) -> Option<bool> {
     let entry = shown_entry(results, view)?;
     if shows_diagonal(results, view) {
         return None;
