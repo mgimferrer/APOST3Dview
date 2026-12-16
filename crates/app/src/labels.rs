@@ -56,6 +56,9 @@ const NAME_LEAST_SHRINK: f32 = 0.6;
 pub(crate) struct SceneLabels {
     pub(crate) glyphs: Vec<GlyphInstance>,
     pub(crate) measurement_hits: Vec<(usize, Rect)>,
+    /// Where each chosen pair's label landed (on fragments?, its index in
+    /// the chosen list), for dragging it.
+    pub(crate) pair_hits: Vec<((bool, usize), Rect)>,
     pub(crate) placed: Vec<(String, Rect)>,
 }
 
@@ -82,6 +85,7 @@ struct Pending {
     may_move: bool,
     required: bool,
     measurement: Option<usize>,
+    chosen: Option<(bool, usize)>,
 }
 
 impl App {
@@ -145,6 +149,7 @@ impl App {
                 may_move: false,
                 required: true,
                 measurement: Some(index),
+                chosen: None,
             });
         }
 
@@ -190,16 +195,47 @@ impl App {
                     lines.push(line(name, px * NAME_OVER_VALUE, ink));
                 }
                 lines.push(line(label.text.clone(), px, color));
+                // A pair's value beside its line, as a measurement beside
+                // its bond: across the line on screen, on the side away
+                // from the molecule's center, clear of it by a small gap;
+                // then wherever the user dragged it.
+                let shift = match label.anchor {
+                    LabelAnchor::Pair(i, j, on_fragments) => (|| {
+                        let path = crate::results_view::pair_path(results, molecule, i, j, on_fragments)?;
+                        let (pa, pb) = (project(path[0])?, project(*path.last()?)?);
+                        let size = lines.iter().fold(Vec2::ZERO, |size, l| {
+                            let (w, h) = label_extent(&self.glyph_atlas, &l.text, l.scale);
+                            Vec2::new(size.x.max(w / wpp), size.y + h / wpp)
+                        });
+                        let along = (pb - pa).normalized();
+                        let mut across = if along.length() > 0.5 { Vec2::new(-along.y, along.x) } else { Vec2::Y };
+                        if (project(position)? - molecule_center).dot(across) < 0.0 {
+                            across = -across;
+                        }
+                        let clearance = label.clearance / wpp + 5.0 * text_scale;
+                        Some(across * (across.x.abs() * size.x / 2.0 + across.y.abs() * size.y / 2.0 + clearance))
+                    })()
+                    .unwrap_or(Vec2::ZERO)
+                        + Vec2::new(label.offset[0], label.offset[1]) * text_scale,
+                    _ => Vec2::ZERO,
+                };
                 pending.push(Pending {
                     anchor: position,
-                    shift: Vec2::ZERO,
+                    shift,
                     lines,
                     world_per_px: wpp,
                     // The focused one first, then the nearest.
                     order: if focus { -1.0 } else { (position - eye).length() },
+                    // A chosen pair's value is always shown (the user asked
+                    // for it); it moves a line up or down rather than cover
+                    // another label, and can be dragged.
                     may_move: true,
-                    required: false,
+                    required: pair,
                     measurement: None,
+                    chosen: match label.anchor {
+                        LabelAnchor::Pair(_, _, on_fragments) => label.chosen.map(|k| (on_fragments, k)),
+                        _ => None,
+                    },
                 });
             }
         }
@@ -236,6 +272,7 @@ impl App {
                     may_move: false,
                     required: false,
                     measurement: None,
+                    chosen: None,
                 });
             }
         }
@@ -262,6 +299,7 @@ impl App {
 
         let mut glyphs = Vec::new();
         let mut hits = Vec::new();
+        let mut pair_hits = Vec::new();
         let mut placed_boxes = Vec::new();
         for (&i, offset) in shown.iter().zip(placed) {
             let Some(mut offset) = offset else { continue };
@@ -291,9 +329,12 @@ impl App {
             if let Some(index) = p.measurement {
                 hits.push((index, rect));
             }
+            if let Some(chosen) = p.chosen {
+                pair_hits.push((chosen, rect));
+            }
             placed_boxes.push((p.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n"), rect));
         }
-        SceneLabels { glyphs, measurement_hits: hits, placed: placed_boxes }
+        SceneLabels { glyphs, measurement_hits: hits, pair_hits, placed: placed_boxes }
     }
 
     /// The labels an export of `width` x `height` shows, each as its text

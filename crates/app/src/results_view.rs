@@ -76,14 +76,19 @@ pub(crate) struct ResultsView {
     #[serde(default)]
     pub(crate) diagonal: bool,
     /// For a pair quantity: seen from one atom or fragment (the focus
-    /// view, the default) or every pair at once as lines (Reviewer 2 of
-    /// the Chemistry-Methods manuscript, 2026-12-16).
-    #[serde(default)]
+    /// view, the default) or only the pairs the user chose (Reviewer 2 of
+    /// the Chemistry-Methods manuscript, then Martí, 2026-12-16).
+    #[serde(default, skip_serializing_if = "PairDisplay::is_focus")]
     pub(crate) pairs: PairDisplay,
-    /// As lines: pairs whose magnitude is below this share of the largest
-    /// (in percent) are left out.
-    #[serde(default = "default_line_threshold")]
-    pub(crate) line_threshold_percent: f32,
+    /// How chosen pairs are drawn.
+    #[serde(default, skip_serializing_if = "PairStyle::is_lines")]
+    pub(crate) pair_style: PairStyle,
+    /// The chosen pairs of atoms (0-based) and of fragments (0-based, in
+    /// the results' order), each with its label's offset.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) chosen_atom_pairs: Vec<ChosenPair>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) chosen_fragment_pairs: Vec<ChosenPair>,
 }
 
 /// How a pair quantity (a matrix's off-diagonal) is shown.
@@ -94,14 +99,68 @@ pub(crate) enum PairDisplay {
     /// focused atom or fragment.
     #[default]
     Focus,
-    /// Every pair above a threshold as a line between the two atoms (or
-    /// fragment centers), in the value's color, as thick as the value is
-    /// large, with the value at its middle.
-    Lines,
+    /// Only the pairs the user chose, drawn between the two atoms (or
+    /// fragments), with their values beside them.
+    Chosen,
 }
 
-fn default_line_threshold() -> f32 {
-    10.0
+impl PairDisplay {
+    fn is_focus(&self) -> bool {
+        *self == PairDisplay::Focus
+    }
+}
+
+/// How chosen pairs are drawn.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PairStyle {
+    /// A bonded pair's bond in the pair's color; a thin line between the
+    /// two otherwise.
+    #[default]
+    Lines,
+    /// A translucent bridge around both atoms (or both fragments).
+    Bridges,
+}
+
+impl PairStyle {
+    fn is_lines(&self) -> bool {
+        *self == PairStyle::Lines
+    }
+}
+
+/// A pair the user chose to show, and where its label was dragged
+/// (pixels from its place beside the line, at the live view's size).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct ChosenPair {
+    pub(crate) a: usize,
+    pub(crate) b: usize,
+    #[serde(default, skip_serializing_if = "is_zero_offset")]
+    pub(crate) label_offset: [f32; 2],
+}
+
+fn is_zero_offset(offset: &[f32; 2]) -> bool {
+    *offset == [0.0, 0.0]
+}
+
+impl ChosenPair {
+    pub(crate) fn new(a: usize, b: usize) -> Self {
+        Self { a, b, label_offset: [0.0, 0.0] }
+    }
+
+    pub(crate) fn is(&self, a: usize, b: usize) -> bool {
+        (self.a, self.b) == (a, b) || (self.a, self.b) == (b, a)
+    }
+}
+
+impl ResultsView {
+    /// The chosen pairs of atoms, or of fragments.
+    pub(crate) fn chosen(&self, on_fragments: bool) -> &Vec<ChosenPair> {
+        if on_fragments { &self.chosen_fragment_pairs } else { &self.chosen_atom_pairs }
+    }
+
+    pub(crate) fn chosen_mut(&mut self, on_fragments: bool) -> &mut Vec<ChosenPair> {
+        if on_fragments { &mut self.chosen_fragment_pairs } else { &mut self.chosen_atom_pairs }
+    }
 }
 
 /// How energies are shown. kcal/mol by default: what chemists read
@@ -208,7 +267,9 @@ impl ResultsView {
             diagonal: false,
             names: true,
             pairs: PairDisplay::Focus,
-            line_threshold_percent: default_line_threshold(),
+            pair_style: PairStyle::Lines,
+            chosen_atom_pairs: Vec::new(),
+            chosen_fragment_pairs: Vec::new(),
         }
     }
 }
@@ -296,8 +357,8 @@ pub(crate) enum LabelAnchor {
     Pair(usize, usize, bool),
 }
 
-/// A pair drawn as a line: its two atoms (or fragments), its color, and
-/// its thickness as a multiple of the bond radius.
+/// A chosen pair drawn as a line: its two atoms (or fragments), its color,
+/// and its thickness as a multiple of the bond radius.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct PairLine {
     pub(crate) a: usize,
@@ -307,19 +368,37 @@ pub(crate) struct PairLine {
     pub(crate) radius_scale: f32,
 }
 
-/// The thinnest and thickest pair lines, as multiples of the bond radius:
-/// the thinnest still shows over a bond drawn thin (`LINES_BOND_SCALE`).
-const LINE_THINNEST: f32 = 0.45;
-const LINE_THICKEST: f32 = 2.0;
-/// While pairs between atoms are drawn as lines, the bonds are drawn this
-/// thin (times the bond radius), so every line shows over its bond.
-pub(crate) const LINES_BOND_SCALE: f32 = 0.35;
+/// A chosen pair drawn as a bridge around both atoms (or fragments).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PairBridge {
+    pub(crate) a: usize,
+    pub(crate) b: usize,
+    pub(crate) on_fragments: bool,
+    pub(crate) color: [f32; 3],
+}
+
+/// Every chosen pair is drawn equally thick: the color tells the values
+/// apart (Martí, 2026-12-16). A bonded pair's line covers its bond, a
+/// little wider so the bond takes the pair's color; another pair's line is
+/// thinner than a bond, so it never reads as a new bond.
+const BONDED_PAIR_SCALE: f32 = 1.08;
+const PAIR_LINE_SCALE: f32 = 0.45;
+/// The bond radius the label clearances assume (ball and stick).
+const BOND_RADIUS: f32 = 0.16;
+/// A bridge's radius between its two atoms (angstrom); around each atom it
+/// follows the atom.
+const BRIDGE_RADIUS: f32 = 0.3;
 
 #[derive(Debug, Clone)]
 pub(crate) struct ValueLabel {
     pub(crate) text: String,
     pub(crate) anchor: LabelAnchor,
     pub(crate) color: [f32; 3],
+    /// For a chosen pair: how far (angstrom) from the line the label's box
+    /// stays, its index in the chosen list, and where it was dragged.
+    pub(crate) clearance: f32,
+    pub(crate) chosen: Option<usize>,
+    pub(crate) offset: [f32; 2],
 }
 
 /// Everything drawn for the current choice.
@@ -336,8 +415,9 @@ pub(crate) struct ResultsScene {
     /// Notes for the window about what is shown (IQA: the focus's own
     /// self-energy, what "≈" marks).
     pub(crate) notes: Vec<String>,
-    /// Pairs drawn as lines.
+    /// Chosen pairs drawn as lines, or as bridges.
     pub(crate) lines: Vec<PairLine>,
+    pub(crate) bridges: Vec<PairBridge>,
 }
 
 /// An ENPART term matrix id, "enpart.<term>.atoms|fragments", as
@@ -481,8 +561,8 @@ pub(crate) fn build_scene(results: &ApostResults, molecule: &Molecule, view: &Re
             let (factor, unit) = display_unit(entry, view);
             let quantity = scaled_quantity(quantity, factor);
             let diagonal = shows_diagonal(results, view);
-            if let (Quantity::Matrix(m), Some(_)) = (&quantity, line_target(results, view)) {
-                pair_lines_scene(&mut scene, results, entry, m, view, fixed, factor, unit);
+            if let (Quantity::Matrix(m), Some(_)) = (&quantity, chosen_target(results, view)) {
+                chosen_pairs_scene(&mut scene, results, molecule, entry, m, view, fixed, factor, unit);
                 return scene;
             }
             let (values, focus): (Vec<f64>, Option<usize>) = match &quantity {
@@ -549,7 +629,7 @@ pub(crate) fn build_scene(results: &ApostResults, molecule: &Molecule, view: &Re
                     } else {
                         (format(v), [0.0; 3])
                     };
-                    scene.labels.push(ValueLabel { text, anchor: anchor(i), color });
+                    scene.labels.push(ValueLabel { text, anchor: anchor(i), color, clearance: 0.0, chosen: None, offset: [0.0, 0.0] });
                 }
             }
             // As in the Show menu, plus the focus for pairs: "Inter-atomic
@@ -582,21 +662,22 @@ pub(crate) fn build_scene(results: &ApostResults, molecule: &Molecule, view: &Re
     scene
 }
 
-/// The scene for a pair quantity drawn as lines: every pair (i < j) whose
-/// magnitude reaches the threshold, colored on the scale of all the pairs,
-/// as thick as it is large, its value at the line's middle. Fragments are
-/// shown by neutral envelopes (their palette colors would compete with the
-/// value colors); atoms by nothing more than the atoms.
+/// The scene for the pairs the user chose: each drawn between its two
+/// atoms (or fragments) in its value's color, all equally thick, with the
+/// value beside it; the colors fitted to the pairs drawn. Fragments are
+/// shown by neutral envelopes while their pairs are lines (their palette
+/// colors would compete with the value colors).
 #[allow(clippy::too_many_arguments)]
-fn pair_lines_scene(scene: &mut ResultsScene, results: &ApostResults, entry: &IndexEntry, m: &MatrixObject, view: &ResultsView, fixed: &BTreeMap<String, ColorScale>, factor: f64, unit: Option<&str>) {
+fn chosen_pairs_scene(scene: &mut ResultsScene, results: &ApostResults, molecule: &Molecule, entry: &IndexEntry, m: &MatrixObject, view: &ResultsView, fixed: &BTreeMap<String, ColorScale>, factor: f64, unit: Option<&str>) {
     let on_fragments = entry.kind.on_fragments();
     let n = m.values.len();
-    let pairs: Vec<(usize, usize, f64)> = (0..n).flat_map(|i| (i + 1..n).map(move |j| (i, j))).filter_map(|(i, j)| m.get(i, j).map(|v| (i, j, v))).collect();
-    let all: Vec<f64> = pairs.iter().map(|p| p.2).collect();
-    let mut scale = fixed.get(&range_key(entry, false)).map(|s| s.scaled(factor)).unwrap_or_else(|| automatic_scale(entry, &all));
-    // The legend's half follows every pair drawn, not the one-sided row of
-    // a focus a fixed range may have been set for.
-    let both_signs = matches!(automatic_scale(entry, &all), ColorScale::Diverging { half: Half::Both, .. });
+    let pairs: Vec<(usize, &ChosenPair, f64)> =
+        view.chosen(on_fragments).iter().enumerate().filter(|(_, p)| p.a < n && p.b < n && p.a != p.b).filter_map(|(k, p)| m.get(p.a, p.b).map(|v| (k, p, v))).collect();
+    let values: Vec<f64> = pairs.iter().map(|p| p.2).collect();
+    let mut scale = fixed.get(&range_key(entry, false)).map(|s| s.scaled(factor)).unwrap_or_else(|| automatic_scale(entry, &values));
+    // The legend's half follows the pairs drawn, also under a fixed range
+    // set for a one-sided focus row.
+    let both_signs = matches!(automatic_scale(entry, &values), ColorScale::Diverging { half: Half::Both, .. });
     if let ColorScale::Diverging { log, reversed, half, .. } = &mut scale {
         *log = view.log_scale;
         *reversed = reversed_colors(entry, view);
@@ -604,12 +685,8 @@ fn pair_lines_scene(scene: &mut ResultsScene, results: &ApostResults, entry: &In
             *half = Half::Both;
         }
     }
-    let largest = all.iter().fold(0.0f64, |a, v| a.max(v.abs()));
-    let cut = largest * f64::from(view.line_threshold_percent) / 100.0;
-    let kept: Vec<(usize, usize, f64)> = pairs.into_iter().filter(|p| largest > 0.0 && p.2.abs() >= cut && p.2.abs() > 0.0).collect();
     let energy = unit.map(|_| view.energy_unit);
-    let kept_values: Vec<f64> = kept.iter().map(|p| p.2).collect();
-    let decimals = view.decimals.unwrap_or_else(|| automatic_decimals(&kept_values, energy));
+    let decimals = view.decimals.unwrap_or_else(|| automatic_decimals(&values, energy));
     let signed = matches!(scale, ColorScale::Diverging { .. });
     let format = |v: f64| if signed { format_signed(v, decimals) } else { format!("{v:.decimals$}") };
     let enpart = enpart_term(&entry.id).and_then(|_| results.enpart());
@@ -619,26 +696,42 @@ fn pair_lines_scene(scene: &mut ResultsScene, results: &ApostResults, entry: &In
         Some(e) => fragments.get(i).zip(fragments.get(j)).is_some_and(|(a, b)| e.has_multipolar_pair(a, b)),
         None => false,
     };
-    for &(i, j, v) in &kept {
-        let t = (v.abs() / largest) as f32;
-        scene.lines.push(PairLine { a: i, b: j, on_fragments, color: scale.color(v), radius_scale: LINE_THINNEST + (LINE_THICKEST - LINE_THINNEST) * t });
+    let bonded = |i: usize, j: usize| !on_fragments && molecule.bonds.iter().any(|b| (b.atom_a, b.atom_b) == (i, j) || (b.atom_a, b.atom_b) == (j, i));
+    for &(k, pair, v) in &pairs {
+        let color = scale.color(v);
+        let clearance = match view.pair_style {
+            PairStyle::Lines => {
+                let radius_scale = if bonded(pair.a, pair.b) { BONDED_PAIR_SCALE } else { PAIR_LINE_SCALE };
+                scene.lines.push(PairLine { a: pair.a, b: pair.b, on_fragments, color, radius_scale });
+                radius_scale * BOND_RADIUS
+            }
+            PairStyle::Bridges => {
+                scene.bridges.push(PairBridge { a: pair.a, b: pair.b, on_fragments, color });
+                BRIDGE_RADIUS
+            }
+        };
         if view.labels {
-            let text = if approximate(i, j) { format!("\u{2248}{}", format(v)) } else { format(v) };
-            scene.labels.push(ValueLabel { text, anchor: LabelAnchor::Pair(i, j, on_fragments), color: [0.0; 3] });
+            let text = if approximate(pair.a, pair.b) { format!("\u{2248}{}", format(v)) } else { format(v) };
+            scene.labels.push(ValueLabel { text, anchor: LabelAnchor::Pair(pair.a, pair.b, on_fragments), color: [0.0; 3], clearance, chosen: Some(k), offset: pair.label_offset });
         }
     }
-    if on_fragments {
+    if on_fragments && view.pair_style == PairStyle::Lines {
         let gray = crate::results::UNASSIGNED_COLOR.map(|c| c as f32 / 255.0);
         scene.envelopes = (0..fragments.len()).map(|f| (f, gray)).collect();
     }
-    let shown = format!("{} of {} pairs drawn: those at least {}% of the largest ({}).", kept.len(), all.len(), view.line_threshold_percent.round(), format(largest));
-    scene.notes.push(shown);
-    if kept.iter().any(|&(i, j, _)| approximate(i, j)) {
+    if pairs.is_empty() {
+        let what = if on_fragments { "a fragment" } else { "an atom" };
+        scene.notes.push(format!("No pairs chosen yet. Select {what} in the view for its strongest pairs, or two for their pair."));
+    }
+    if pairs.iter().any(|&(_, p, _)| approximate(p.a, p.b)) {
         scene.notes.push(if on_fragments {
             "\u{2248}: includes atom pairs from the multipolar expansion (approximate exchange-correlation).".to_string()
         } else {
             "\u{2248}: pair from the multipolar expansion (approximate exchange-correlation).".to_string()
         });
+    }
+    if pairs.is_empty() {
+        return;
     }
     let title = choice_label(results, entry, false);
     let title = match unit {
@@ -649,6 +742,16 @@ fn pair_lines_scene(scene: &mut ResultsScene, results: &ApostResults, entry: &In
     scene.caption = Some(title.clone());
     let legend_decimals = if energy.is_some() { decimals } else { decimals.min(3) };
     scene.legend = Some(Legend { title, scale, decimals: legend_decimals, size: view.legend_size });
+}
+
+/// The `count` pairs of `item` with the largest magnitude that aren't
+/// chosen yet, strongest first (for "Add the strongest pairs of").
+pub(crate) fn strongest_unchosen_pairs(m: &MatrixObject, item: usize, chosen: &[ChosenPair], count: usize) -> Vec<(usize, f64)> {
+    let mut pairs: Vec<(usize, f64)> =
+        (0..m.values.len()).filter(|&j| j != item && !chosen.iter().any(|p| p.is(item, j))).filter_map(|j| m.get(item, j).map(|v| (j, v))).filter(|(_, v)| *v != 0.0).collect();
+    pairs.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
+    pairs.truncate(count);
+    pairs
 }
 
 /// The center of fragment `f` (0-based): the mean of its atoms' positions.
@@ -754,6 +857,48 @@ pub(crate) fn pair_line_instances(scene: &ResultsScene, results: &ApostResults, 
     instances
 }
 
+/// The envelope of each chosen pair drawn as a bridge: around both atoms
+/// (as an atom's halo) and along the line between them, or around both
+/// fragments' atoms and between their centers.
+pub(crate) fn push_bridges(scene: &ResultsScene, results: &ApostResults, molecule: &Molecule, sizes: &DrawnSizes, hidden: &std::collections::HashSet<usize>, vertices: &mut Vec<IsosurfaceVertex>, ranges: &mut Vec<EnvelopeRange>) {
+    for bridge in &scene.bridges {
+        if end_hidden(results, hidden, bridge.a, bridge.on_fragments) || end_hidden(results, hidden, bridge.b, bridge.on_fragments) {
+            continue;
+        }
+        let atoms_of = |i: usize| -> Vec<usize> {
+            if bridge.on_fragments {
+                results.fragments().get(i).map(|f| f.atoms.iter().map(|a| a - 1).filter(|a| !hidden.contains(a)).collect()).unwrap_or_default()
+            } else {
+                vec![i]
+            }
+        };
+        let Some(path) = pair_path(results, molecule, bridge.a, bridge.b, bridge.on_fragments) else { continue };
+        let mut centers = Vec::new();
+        let mut radii = Vec::new();
+        for atom in atoms_of(bridge.a).into_iter().chain(atoms_of(bridge.b)) {
+            if let Some(&p) = molecule.positions.get(atom) {
+                centers.push(p);
+                radii.push(sizes.radius_at_least_ball(atom) + 0.2);
+            }
+        }
+        for pair in path.windows(2) {
+            let steps = ((pair[1] - pair[0]).length() / 0.2).ceil().max(1.0) as usize;
+            for k in 0..=steps {
+                centers.push(pair[0] + (pair[1] - pair[0]) * (k as f32 / steps as f32));
+                radii.push(BRIDGE_RADIUS);
+            }
+        }
+        let mesh = envelope_mesh(&centers, &radii);
+        if mesh.positions.is_empty() {
+            continue;
+        }
+        let first = vertices.len() as u32;
+        apost3dview_render::push_isosurface_vertices(vertices, &mesh, bridge.color, ENVELOPE_STRENGTH);
+        let center = path[path.len() / 2];
+        ranges.push(EnvelopeRange { first_vertex: first, vertex_count: vertices.len() as u32 - first, center: center.to_array() });
+    }
+}
+
 /// A fragment's palette color as sRGB in [0, 1].
 pub(crate) fn fragment_rgb(position: usize) -> [f32; 3] {
     fragment_color(position).map(|v| v as f32 / 255.0)
@@ -841,9 +986,8 @@ pub(crate) fn label_position(anchor: LabelAnchor, results: &ApostResults, molecu
         }
         LabelAnchor::Pair(i, j, on_fragments) => {
             let path = pair_path(results, molecule, i, j, on_fragments)?;
-            let middle = if path.len() == 2 { (path[0] + path[1]) * 0.5 } else { path[path.len() / 2] };
-            // In front of the line (at most twice the thickest bond).
-            Some(middle + (eye - middle).normalize_or_zero() * 0.4)
+            // The middle of the line: the label goes beside it on screen.
+            Some(if path.len() == 2 { (path[0] + path[1]) * 0.5 } else { path[path.len() / 2] })
         }
         LabelAnchor::Fragment(f) => {
             let atoms: Vec<Vec3> = results.fragments().get(f)?.atoms.iter().filter_map(|a| molecule.positions.get(a - 1).copied()).collect();
@@ -997,9 +1141,9 @@ pub(crate) fn focus_target(results: &ApostResults, view: &ResultsView) -> Option
     pair_target(results, view).filter(|_| view.pairs == PairDisplay::Focus)
 }
 
-/// Whether pairs are drawn as lines: on fragments (`Some(true)`) or atoms.
-pub(crate) fn line_target(results: &ApostResults, view: &ResultsView) -> Option<bool> {
-    pair_target(results, view).filter(|_| view.pairs == PairDisplay::Lines)
+/// Whether chosen pairs are shown: on fragments (`Some(true)`) or atoms.
+pub(crate) fn chosen_target(results: &ApostResults, view: &ResultsView) -> Option<bool> {
+    pair_target(results, view).filter(|_| view.pairs == PairDisplay::Chosen)
 }
 
 /// Whether the shown quantity's pairs are on fragments (`Some(true)`) or

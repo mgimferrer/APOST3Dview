@@ -18,7 +18,8 @@ pub(crate) struct Request {
     pub(crate) order: f32,
     /// May be moved up or down to make room.
     pub(crate) may_move: bool,
-    /// Always placed, even over another label (measurements).
+    /// Always placed, even over another label (measurements, chosen pairs'
+    /// values) when no place nearby is free.
     pub(crate) required: bool,
 }
 
@@ -39,7 +40,13 @@ pub(crate) fn place(requests: &[Request]) -> Vec<Option<Vec2>> {
     for index in order {
         let request = &requests[index];
         let line = request.size.y + PADDING;
-        let tries: &[f32] = if request.may_move { &[0.0, -1.0, 1.0] } else { &[0.0] };
+        // A label that must be shown and may move (a chosen pair's value)
+        // looks a little farther before it would cover another.
+        let tries: &[f32] = match (request.may_move, request.required) {
+            (true, true) => &[0.0, -1.0, 1.0, -2.0, 2.0, -3.0, 3.0],
+            (true, false) => &[0.0, -1.0, 1.0],
+            (false, _) => &[0.0],
+        };
         let fits = |offset: Vec2| {
             let rect = Rect::from_center_size(request.center + offset, request.size).expand(PADDING / 2.0);
             !taken.iter().any(|t| overlap(*t, rect))

@@ -286,7 +286,7 @@ impl App {
         // values), placed so none overlaps: see `labels.rs`. A
         // measurement label can be dragged where it landed.
         let labels = self.scene_labels(active, &self.camera, rect);
-        let (label_instances, measurement_hits) = (labels.glyphs, labels.measurement_hits);
+        let (label_instances, measurement_hits, pair_hits) = (labels.glyphs, labels.measurement_hits, labels.pair_hits);
         let mut label_updates: Vec<(usize, egui::Vec2)> = Vec::new();
         for (index, hit_rect) in measurement_hits {
             let label_response = ui.interact(hit_rect, ui.id().with(("measurement_label", active, index)), egui::Sense::drag());
@@ -295,7 +295,22 @@ impl App {
                 label_updates.push((index, offset + label_response.drag_delta()));
             }
         }
-        let any_label_dragged = !label_updates.is_empty();
+        // A chosen pair's value label can be dragged too.
+        let mut pair_updates: Vec<((bool, usize), egui::Vec2)> = Vec::new();
+        for ((on_fragments, index), hit_rect) in pair_hits {
+            let response = ui.interact(hit_rect, ui.id().with(("pair_label", active, on_fragments, index)), egui::Sense::drag());
+            if response.dragged() {
+                pair_updates.push(((on_fragments, index), response.drag_delta()));
+            }
+        }
+        let any_label_dragged = !label_updates.is_empty() || !pair_updates.is_empty();
+        if let Some(view) = self.structures[active].apost.results.as_mut().and_then(|a| a.view.as_mut()) {
+            for ((on_fragments, index), delta) in pair_updates {
+                if let Some(pair) = view.chosen_mut(on_fragments).get_mut(index) {
+                    pair.label_offset = [pair.label_offset[0] + delta.x, pair.label_offset[1] + delta.y];
+                }
+            }
+        }
         for (index, offset) in label_updates {
             if let Some(measurement) = self.structures[active].measurements.get_mut(index) {
                 measurement.label_offset = offset;

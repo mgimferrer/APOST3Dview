@@ -4,14 +4,14 @@
 //!
 //! Area: APOST-3D (see `areas.rs`).
 
-use apost3dview_core::{ApostResults, MatrixObject, Quantity};
+use apost3dview_core::{ApostResults, IndexEntry, MatrixObject, Molecule, Quantity};
 use apost3dview_render::{format_signed, ColorScale};
 use egui::{Color32, RichText, Sense};
 
 use crate::app::App;
 use crate::names::{atom_name, fragment_name};
 use crate::util::rgb_to_color32;
-use crate::results_view::{build_scene, display_unit, enpart_term, enpart_term_name, is_energy, scaled_quantity, reversed_colors, EnergyUnit, focus_target, pair_target, PairDisplay, choice_label, grouped_entries, is_secondary, matrix_meanings, range_key, shows_diagonal, shown_entry, ResultsView, Shown, FOCUS_COLOR};
+use crate::results_view::{build_scene, display_unit, enpart_term, enpart_term_name, is_energy, scaled_quantity, reversed_colors, EnergyUnit, focus_target, pair_target, PairDisplay, PairStyle, ChosenPair, strongest_unchosen_pairs, choice_label, grouped_entries, is_secondary, matrix_meanings, range_key, shows_diagonal, shown_entry, ResultsView, Shown, FOCUS_COLOR};
 
 fn shown_label(results: &ApostResults, view: &ResultsView) -> String {
     match &view.shown {
@@ -41,6 +41,7 @@ impl App {
         let list_other = &mut self.apost.list_other_values;
         let structure = &mut self.structures[active];
         let molecule = structure.molecule.clone();
+        let selected = structure.selected_atoms.clone();
         let Some(attachment) = structure.apost.results.as_mut() else { return };
         let (Ok(results), Some(view)) = (&attachment.results, attachment.view.as_mut()) else { return };
         if results.molecule.is_none() {
@@ -96,17 +97,15 @@ impl App {
         let entry = shown_entry(results, view).cloned();
         if let Some(entry) = &entry {
             if let Some(on_fragments) = pair_target(results, view) {
-                let what = if on_fragments { "fragment centers" } else { "atoms" };
                 ui.horizontal(|ui| {
                     ui.label("Pairs:");
                     ui.selectable_value(&mut view.pairs, PairDisplay::Focus, "Seen from one")
                         .on_hover_text("The values of one atom or fragment with all the others, on their halos or envelopes");
-                    ui.selectable_value(&mut view.pairs, PairDisplay::Lines, "As lines")
-                        .on_hover_text(format!("Every pair at once, as a line between the two {what}, in its value's color and as thick as the value is large"));
+                    ui.selectable_value(&mut view.pairs, PairDisplay::Chosen, "Chosen pairs")
+                        .on_hover_text("Only the pairs you choose, drawn between the two atoms or fragments, with their values beside them");
                 });
-                if view.pairs == PairDisplay::Lines {
-                    ui.add(egui::Slider::new(&mut view.line_threshold_percent, 0.0..=90.0).suffix(" %").text("smallest pair drawn, of the largest"))
-                        .on_hover_text("Pairs whose value is smaller than this share of the largest one are left out");
+                if view.pairs == PairDisplay::Chosen {
+                    show_chosen_pairs(ui, results, &molecule, &selected, entry, view, on_fragments);
                 }
             }
             if let Some(on_fragments) = focus_target(results, view) {
@@ -411,4 +410,75 @@ pub(crate) fn energy_unit_selector(ui: &mut egui::Ui, unit: &mut EnergyUnit) {
         ui.selectable_value(unit, EnergyUnit::KcalPerMol, "kcal/mol");
         ui.selectable_value(unit, EnergyUnit::Hartree, "au");
     });
+}
+
+/// The chosen pairs of the shown pair quantity: how they are drawn, the
+/// buttons that add pairs from the selection (one atom or fragment: its
+/// strongest pairs; two: their pair), and the list, each with an ×.
+fn show_chosen_pairs(ui: &mut egui::Ui, results: &ApostResults, molecule: &Molecule, selected: &[usize], entry: &IndexEntry, view: &mut ResultsView, on_fragments: bool) {
+    let Ok(Quantity::Matrix(m)) = results.quantity(entry) else { return };
+    let (factor, _) = display_unit(entry, view);
+    let m = crate::results_view::scaled_matrix(&m, factor);
+    let decimals = if is_energy(entry) { view.energy_unit.decimals() } else { entry.decimals.unwrap_or(3).min(4) };
+    let name = |i: usize| if on_fragments { results.fragments().get(i).map(|f| fragment_name(f, &molecule.atomic_numbers)).unwrap_or_default() } else { atom_name(&molecule.atomic_numbers, i) };
+    let value_text = |v: f64| format_signed(v, decimals);
+    ui.horizontal(|ui| {
+        ui.label("Drawn as:");
+        ui.selectable_value(&mut view.pair_style, PairStyle::Lines, "Lines")
+            .on_hover_text("A bonded pair's bond in the pair's color, a thin line between the two otherwise");
+        ui.selectable_value(&mut view.pair_style, PairStyle::Bridges, "Bridges").on_hover_text("A translucent bridge around both, in the pair's color");
+    });
+    // The selection, as atoms or as the fragments they are in.
+    let mut picked: Vec<usize> = Vec::new();
+    for &atom in selected {
+        let item = if on_fragments { results.fragments().iter().position(|f| f.atoms.contains(&(atom + 1))) } else { Some(atom) };
+        if let Some(item) = item
+            && !picked.contains(&item)
+        {
+            picked.push(item);
+        }
+    }
+    match picked.as_slice() {
+        [one] => {
+            let strongest = strongest_unchosen_pairs(&m, *one, view.chosen(on_fragments), 3);
+            let button = ui.add_enabled(!strongest.is_empty(), egui::Button::new(format!("Add the strongest pairs of {}", name(*one))));
+            if button.on_hover_text("Its three pairs of largest magnitude; add others by selecting two atoms").clicked() {
+                view.chosen_mut(on_fragments).extend(strongest.iter().map(|&(j, _)| ChosenPair::new(*one, j)));
+            }
+        }
+        [a, b] => {
+            let already = view.chosen(on_fragments).iter().any(|p| p.is(*a, *b));
+            let label = match m.get(*a, *b) {
+                Some(v) => format!("Add pair {} - {} ({})", name(*a), name(*b), value_text(v)),
+                None => format!("Add pair {} - {}", name(*a), name(*b)),
+            };
+            if ui.add_enabled(!already && m.get(*a, *b).is_some(), egui::Button::new(label)).clicked() {
+                view.chosen_mut(on_fragments).push(ChosenPair::new(*a, *b));
+            }
+        }
+        _ => {
+            let what = if on_fragments { "an atom of a fragment" } else { "an atom" };
+            ui.label(RichText::new(format!("Select {what} in the view to add its strongest pairs, or two to add their pair.")).small().weak());
+        }
+    }
+    let mut remove = None;
+    for (k, pair) in view.chosen(on_fragments).iter().enumerate() {
+        ui.horizontal(|ui| {
+            if ui.small_button("\u{d7}").on_hover_text("Take this pair away").clicked() {
+                remove = Some(k);
+            }
+            let value = m.get(pair.a, pair.b).map(value_text).unwrap_or_default();
+            ui.label(format!("{} - {}", name(pair.a), name(pair.b)));
+            ui.label(RichText::new(value).monospace());
+        });
+    }
+    if let Some(k) = remove {
+        view.chosen_mut(on_fragments).remove(k);
+    }
+    if view.chosen(on_fragments).len() > 1 && ui.button("Remove all pairs").clicked() {
+        view.chosen_mut(on_fragments).clear();
+    }
+    if !view.chosen(on_fragments).is_empty() {
+        ui.label(RichText::new("Drag a value in the view to move it.").small().weak());
+    }
 }

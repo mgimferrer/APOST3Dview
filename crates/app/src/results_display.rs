@@ -9,8 +9,7 @@ use egui::{Pos2, Rect};
 
 use crate::app::App;
 use crate::results_view::{
-    bond_scales, build_scene, envelope_vertices, focus_target, fragment_envelopes, halo_instances, line_target, pair_line_instances, ResultsScene,
-    LINES_BOND_SCALE,
+    bond_scales, build_scene, envelope_vertices, focus_target, fragment_envelopes, halo_instances, pair_line_instances, push_bridges, ResultsScene,
 };
 use crate::state::LoadedStructure;
 
@@ -50,10 +49,6 @@ impl App {
         let attachment = structure.apost.results.as_ref()?;
         let view = attachment.view.as_ref()?;
         let results = attachment.results.as_ref().ok()?;
-        // Pairs of atoms as lines: the bonds thin, so every line shows.
-        if view.visible && line_target(results, view) == Some(false) {
-            return Some(vec![LINES_BOND_SCALE; structure.molecule.bonds.len()]);
-        }
         if !view.bond_thickness {
             return None;
         }
@@ -130,6 +125,7 @@ impl App {
                 }
                 halos = halo_instances(&scene, &structure.molecule, &sizes, &structure.hidden_atoms);
                 lines = pair_line_instances(&scene, results, &structure.molecule, &structure.hidden_atoms);
+                push_bridges(&scene, results, &structure.molecule, &sizes, &structure.hidden_atoms, &mut vertices, &mut ranges);
 
             }
         }
