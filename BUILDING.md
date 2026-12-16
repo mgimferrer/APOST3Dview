@@ -76,6 +76,7 @@ In `apost3dview-core`:
 - `parse_fchk`, `parse_wavefunction`, `parse_molden`, `parse_cube`: print what APOST-3Dview reads from a file.
 - `compare_cube`, `compare_cube_molden`: one orbital of a `.fchk` or `.molden` against a cube file of it (RMS and largest difference); see `validation/README.md`.
 - `time_grids`: timings of orbitals, densities, isosurfaces and envelopes on a large molecule (needs `fixtures/`).
+- `benchmark`: the time and memory of one wavefunction file at one grid spacing (open, 1 and 10 orbitals, density, an exact EFO with its results file, an isosurface), one tab-separated line; run it under `/usr/bin/time -l` (macOS) or `/usr/bin/time -v` (Linux) for the peak memory. Made for the paper's benchmark table.
 
 In `apost3dview-render`, checks of the rendering, most of them on a real GPU device, each ending in "ALL CHECKS PASSED" (pictures are written to the current folder, or to the folder in `AO_TEST_OUT_DIR`, `DOF_TEST_OUT_DIR` or `TURNTABLE_TEST_OUT_DIR`):
 
