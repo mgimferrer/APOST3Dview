@@ -181,6 +181,8 @@ impl App {
                 if view.labels {
                     ui.checkbox(&mut view.names, "with names")
                         .on_hover_text("Each value's atom or fragment named above it; for atoms, as the Molecule window's Labels setting names them");
+                    ui.checkbox(&mut view.values_beside, "beside them")
+                        .on_hover_text("Each value next to its atom or fragment, clear of atoms, bonds, halos and envelopes, instead of on it");
                 }
                 if view.labels {
                     let mut auto = view.decimals.is_none();

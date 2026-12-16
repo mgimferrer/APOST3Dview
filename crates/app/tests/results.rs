@@ -162,6 +162,9 @@ fn the_legend_size_reaches_exports_and_sessions() {
     harness.run_steps(2);
     assert!(harness.state_mut().show_on_molecule("populations.atoms.charges"));
     harness.run_steps(3);
+    // The values off: placed beside their atoms, some reach the corner.
+    harness.get_by_label("Values on the molecule").click_accesskit();
+    harness.run_steps(3);
     // Pixels in the bottom left that differ from the background.
     let ink = |pixels: &[u8]| (300..450).flat_map(|y| (0..450).map(move |x| (y * 600 + x) * 4)).filter(|&i| pixels[i..i + 3] != pixels[..3]).count();
     let normal = ink(&harness.state_mut().render_image(600, 450).unwrap());

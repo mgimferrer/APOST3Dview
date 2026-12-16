@@ -173,7 +173,18 @@ impl App {
             let mut circles: Vec<(Pos2, f32)> = Vec::new();
             let mut segments: Vec<(Pos2, Pos2, f32)> = Vec::new();
             let mut taken: Vec<Rect> = Vec::new();
-            if scene.labels.iter().any(|l| l.chosen.is_some()) {
+            // The legend (bottom left, as `paint_legend` and the exports
+            // draw it) is no place for a value either.
+            if let Some(legend) = &scene.legend {
+                let k = legend.size * text_scale;
+                let title = legend.title.chars().count() as f32 * 7.5 * k;
+                let wide = (24.0 * k + title.max(240.0 * k) + 12.0 * k).min(viewport.width());
+                let lines = (title / (viewport.width() - 48.0 * k).max(1.0)).ceil().max(1.0);
+                let tall = 52.0 * k + 20.0 * k * lines + 8.0 * k;
+                taken.push(Rect::from_min_max(Pos2::new(viewport.left(), viewport.bottom() - tall), Pos2::new(viewport.left() + wide, viewport.bottom())));
+            }
+            let beside = view.values_beside;
+            if beside || scene.labels.iter().any(|l| l.chosen.is_some()) {
                 for (a, &p) in molecule.positions.iter().enumerate() {
                     if !structure.hidden_atoms.contains(&a)
                         && let Some(c) = project(p)
@@ -219,6 +230,25 @@ impl App {
                         }
                     }
                 }
+                // Values beside: also clear of halos and envelopes.
+                if beside {
+                    let mut around = |a: usize, margin: f32| {
+                        if !structure.hidden_atoms.contains(&a)
+                            && let Some(&p) = molecule.positions.get(a)
+                            && let Some(c) = project(p)
+                        {
+                            circles.push((c, (sizes.radius_at_least_ball(a) + margin) / world_per_px(p)));
+                        }
+                    };
+                    for &(a, _) in &scene.halos {
+                        around(a, crate::results_view::HALO_MARGIN);
+                    }
+                    for &(f, _) in &scene.envelopes {
+                        for a in results.fragments().get(f).map(|f| f.atoms.clone()).unwrap_or_default() {
+                            around(a - 1, crate::results_view::ENVELOPE_MARGIN);
+                        }
+                    }
+                }
             }
             let free = |rect: Rect, taken: &[Rect]| -> bool {
                 let rect = rect.expand(gap);
@@ -239,7 +269,13 @@ impl App {
                 };
                 !segments.iter().any(crosses) && !taken.iter().any(|t| t.intersects(rect))
             };
-            for label in &scene.labels {
+            // Beside their atoms, the largest values choose first.
+            let mut ordered: Vec<&crate::results_view::ValueLabel> = scene.labels.iter().collect();
+            if beside {
+                ordered.sort_by(|a, b| b.weight.total_cmp(&a.weight));
+            }
+            for label in ordered {
+                let mut left_out = false;
                 let on_atom = match label.anchor {
                     LabelAnchor::Atom(a) if structure.hidden_atoms.contains(&a) || !visible(a) => continue,
                     LabelAnchor::Atom(_) => true,
@@ -248,7 +284,13 @@ impl App {
                     LabelAnchor::Fragment(_) => false,
                 };
                 let pair = matches!(label.anchor, LabelAnchor::Pair(..));
-                let Some(position) = label_position(label.anchor, results, molecule, &sizes, eye) else { continue };
+                // Beside its atom or fragment: placed from its center below.
+                let position = match label.anchor {
+                    LabelAnchor::Atom(a) if beside => molecule.positions.get(a).copied(),
+                    LabelAnchor::Fragment(f) if beside => crate::results_view::fragment_center(results, molecule, f),
+                    anchor => label_position(anchor, results, molecule, &sizes, eye),
+                };
+                let Some(position) = position else { continue };
                 let wpp = world_per_px(position);
                 let px = text_scale
                     * if on_atom {
@@ -323,8 +365,49 @@ impl App {
                     })()
                     .unwrap_or(Vec2::ZERO)
                         + Vec2::new(label.offset[0], label.offset[1]) * text_scale,
+                    // Beside its atom (outside its halo) or its fragment
+                    // (outside the envelopes), away from the molecule's
+                    // center first, turning round it, then farther out.
+                    LabelAnchor::Atom(_) | LabelAnchor::Fragment(_) if beside => (|| {
+                        let middle = project(position)?;
+                        let size = lines.iter().fold(Vec2::ZERO, |size, l| {
+                            let (w, h) = label_extent(&self.glyph_atlas, &l.text, l.scale);
+                            Vec2::new(size.x.max(w / wpp), size.y + h / wpp)
+                        });
+                        let start = match label.anchor {
+                            LabelAnchor::Atom(a) => (sizes.radius_at_least_ball(a) + crate::results_view::HALO_MARGIN) / wpp,
+                            _ => 0.0,
+                        };
+                        let out = (middle - molecule_center).normalized();
+                        let out = if out.length() > 0.5 { out } else { -Vec2::Y };
+                        let half = |d: Vec2| d.x.abs() * size.x / 2.0 + d.y.abs() * size.y / 2.0;
+                        // An atom's value stays near its atom (or is left
+                        // out, in a crowded view); a fragment's may go
+                        // round the whole envelope.
+                        let steps = if matches!(label.anchor, LabelAnchor::Atom(_)) { 10 } else { 48 };
+                        for step in 0..steps {
+                            let extra = step as f32 * 8.0 * text_scale;
+                            for k in [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6] {
+                                let angle = k as f32 * std::f32::consts::PI / 6.0;
+                                let (sin, cos) = angle.sin_cos();
+                                let d = Vec2::new(out.x * cos - out.y * sin, out.x * sin + out.y * cos);
+                                let center = middle + d * (start + half(d) + gap + extra);
+                                let rect = Rect::from_center_size(center, size);
+                                if free(rect, &taken) {
+                                    taken.push(rect);
+                                    return Some(center - middle);
+                                }
+                            }
+                        }
+                        left_out = true;
+                        None
+                    })()
+                    .unwrap_or(Vec2::ZERO),
                     _ => Vec2::ZERO,
                 };
+                if left_out {
+                    continue;
+                }
                 pending.push(Pending {
                     anchor: position,
                     shift,
@@ -334,8 +417,8 @@ impl App {
                     order: if focus { -1.0 } else { (position - eye).length() },
                     // A chosen pair's value is always shown (the user asked
                     // for it), where it was placed above, and can be dragged.
-                    may_move: !pair,
-                    required: pair,
+                    may_move: !pair && !beside,
+                    required: pair || beside,
                     measurement: None,
                     chosen: match label.anchor {
                         LabelAnchor::Pair(_, _, on_fragments) => label.chosen.map(|k| (on_fragments, k)),

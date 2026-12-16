@@ -89,6 +89,19 @@ pub(crate) struct ResultsView {
     pub(crate) chosen_atom_pairs: Vec<ChosenPair>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) chosen_fragment_pairs: Vec<ChosenPair>,
+    /// Values on atoms and fragments placed beside them, clear of atoms,
+    /// bonds, halos and envelopes (the default since 2026-12-17, Martí:
+    /// nothing in a figure may be covered); off: on them, as before.
+    #[serde(default = "beside_by_default", skip_serializing_if = "is_true")]
+    pub(crate) values_beside: bool,
+}
+
+fn beside_by_default() -> bool {
+    true
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
 }
 
 /// How a pair quantity (a matrix's off-diagonal) is shown.
@@ -270,14 +283,15 @@ impl ResultsView {
             pair_style: PairStyle::Lines,
             chosen_atom_pairs: Vec::new(),
             chosen_fragment_pairs: Vec::new(),
+            values_beside: true,
         }
     }
 }
 
 /// How far an envelope reaches beyond the atoms' drawn spheres, and a
 /// halo beyond its atom's, in angstrom.
-const ENVELOPE_MARGIN: f32 = 0.5;
-const HALO_MARGIN: f32 = 0.24;
+pub(crate) const ENVELOPE_MARGIN: f32 = 0.5;
+pub(crate) const HALO_MARGIN: f32 = 0.24;
 /// Overall opacity of envelopes (the shader shapes it: clearer in the
 /// middle, stronger at the edge).
 const ENVELOPE_STRENGTH: f32 = 0.5;
@@ -399,6 +413,9 @@ pub(crate) struct ValueLabel {
     pub(crate) clearance: f32,
     pub(crate) chosen: Option<usize>,
     pub(crate) offset: [f32; 2],
+    /// The value's magnitude: placed beside their atoms, the largest values
+    /// take the free spots first (the focus before all).
+    pub(crate) weight: f32,
 }
 
 /// Everything drawn for the current choice.
@@ -629,7 +646,8 @@ pub(crate) fn build_scene(results: &ApostResults, molecule: &Molecule, view: &Re
                     } else {
                         (format(v), [0.0; 3])
                     };
-                    scene.labels.push(ValueLabel { text, anchor: anchor(i), color, clearance: 0.0, chosen: None, offset: [0.0, 0.0] });
+                    let weight = if Some(i) == focus { f32::INFINITY } else { v.abs() as f32 };
+                    scene.labels.push(ValueLabel { text, anchor: anchor(i), color, clearance: 0.0, chosen: None, offset: [0.0, 0.0], weight });
                 }
             }
             // As in the Show menu, plus the focus for pairs: "Inter-atomic
@@ -712,7 +730,7 @@ fn chosen_pairs_scene(scene: &mut ResultsScene, results: &ApostResults, molecule
         };
         if view.labels {
             let text = if approximate(pair.a, pair.b) { format!("\u{2248}{}", format(v)) } else { format(v) };
-            scene.labels.push(ValueLabel { text, anchor: LabelAnchor::Pair(pair.a, pair.b, on_fragments), color: [0.0; 3], clearance, chosen: Some(k), offset: pair.label_offset });
+            scene.labels.push(ValueLabel { text, anchor: LabelAnchor::Pair(pair.a, pair.b, on_fragments), color: [0.0; 3], clearance, chosen: Some(k), offset: pair.label_offset, weight: v.abs() as f32 });
         }
     }
     if on_fragments && view.pair_style == PairStyle::Lines {
