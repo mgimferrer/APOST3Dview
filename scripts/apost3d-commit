@@ -1,4 +1,4 @@
 # The APOST-3D commit (github.com/mgimferrer/APOST3D) whose reference results
 # CI tests against, fetched by `scripts/sync-apost3d-fixtures.sh --pinned`.
 # To move to newer results, replace the line below with the new commit.
-6184dd57a83aa042604e319aaee56d8cc0f7c368
+efd718db8b6470d9bec7758e366278c9ac362c8b
