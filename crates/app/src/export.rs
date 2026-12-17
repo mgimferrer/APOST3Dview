@@ -177,6 +177,8 @@ impl App {
             return;
         };
 
+        // Surfaces complete (a potential still being computed included).
+        self.extract_shown_surfaces(active);
         match self.render_rgba(active, &settings) {
             Ok(pixels) => {
                 let dpi = self.resolve_export_dpi();
@@ -227,6 +229,7 @@ impl App {
     /// The same, rendered at `supersample` times the size and scaled down.
     pub fn render_image_supersampled(&mut self, width: u32, height: u32, supersample: u32) -> Result<Vec<u8>, String> {
         let active = self.active_structure.ok_or("nothing open")?;
+        self.extract_shown_surfaces(active);
         let [r, g, b] = self.material.background;
         let settings = self.export_settings(width, height, supersample, Some([r, g, b, 1.0]));
         self.render_rgba(active, &settings)
@@ -293,6 +296,9 @@ impl App {
             }
         };
 
+        if let Some(active) = self.active_structure {
+            self.extract_shown_surfaces(active);
+        }
         let settings = self.gif_export_settings();
         let turntable = TurntableSettings {
             frames: self.gif_frame_count(),

@@ -31,6 +31,12 @@ With APOST-3D results of real-space atoms (TFVC, the default, or Becke) attached
 
 When the `.fchk` holds a correlated density matrix (Gaussian's MP2, CI or CC density, or the CASSCF, FCI, CISD or CCSD density written by APOST-3D's `apost3d.py` script for PySCF), the densities are those of the correlated wavefunction, evaluated through its natural orbitals. When the file holds both a mean-field and a correlated density, a **Density:** menu chooses between them (*SCF* or *MP2*, for example). The surface's name says which density it is: "Total density (MP2)".
 
+### The electrostatic potential on a density surface
+
+A total density of the whole molecule can show the molecular electrostatic potential: select its surface in the list and tick **Colored by the electrostatic potential**. Each point of the surface takes the color of the potential of the nuclei and the density there, red where it is negative (where an electron-rich site attracts a positive charge), blue where it is positive, white at zero, and a legend says the range. **Range ±** sets the range in atomic units, or **Automatic** takes the one that covers 95% of the surface. The surface turns opaque, as potential maps usually are (**Translucent** turns it back). Maps are usually drawn on the density surface at 0.001 or 0.002 electrons per bohr³, which lies farther out than the default 0.05: lower the isovalue (and raise **Box padding (Bohr)** before generating the density, so the surface isn't cut by its box).
+
+The potential is computed exactly at every point, from the wavefunction's basis functions and the nuclei's charges, as quantum chemistry programs compute it; with a pseudopotential, the charge of the nucleus is reduced by its core electrons, as in the file. It agrees with Gaussian's own (`cubegen potential`) to the precision of its cube files. For a small molecule it takes a fraction of a second; for a large one (a hundred atoms) up to half a minute, in the background: the molecule can be turned meanwhile, the colors appear when ready, and an export waits for them. Sessions keep the coloring and its range.
+
 ## Natural orbitals
 
 For a correlated density, the **Orbitals:** menu at the top of the **Surfaces** window also offers its natural orbitals, for example *Natural orbitals (CASSCF)*. They are listed by occupation, largest first, each with its occupation number. **Frontier** ticks the two either side of the gap (the last natural orbital with an occupation above 1 and the first below), **Fractional** ticks those between 0.02 and 1.98, **Clear** unticks them all.

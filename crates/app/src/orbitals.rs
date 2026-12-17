@@ -583,6 +583,25 @@ pub(crate) fn ensure_density_atoms(structure: &mut LoadedStructure, kind: Option
     structure.surfaces.density_atoms.push((kind.map(str::to_string), cells));
 }
 
+/// The charge distribution of the structure's density (`kind`: a
+/// correlated density's natural orbitals, else the occupied orbitals) and
+/// nuclei, for the electrostatic potential: built once per density, kept.
+pub(crate) fn charge_distribution(structure: &mut LoadedStructure, kind: Option<&str>) -> Result<std::sync::Arc<apost3dview_core::ChargeDistribution>, String> {
+    if let Some((_, charge)) = structure.surfaces.charges.iter().find(|(k, _)| k.as_deref() == kind) {
+        return Ok(charge.clone());
+    }
+    let wfn = structure.surfaces.wavefunction.as_ref().ok_or("no wavefunction")?;
+    let natural = kind.and_then(|k| structure.surfaces.densities.as_ref().and_then(|d| d.natural.iter().find(|n| n.kind == k)));
+    let terms = match natural {
+        Some(set) => set.density_weights(false).ok_or("no density")?,
+        None => wfn.total_density_weights(),
+    };
+    let (positions, charges) = nuclei(structure);
+    let charge = std::sync::Arc::new(apost3dview_core::ChargeDistribution::new(&wfn.basis, &terms, positions.into_iter().zip(charges).collect())?);
+    structure.surfaces.charges.push((kind.map(str::to_string), charge.clone()));
+    Ok(charge)
+}
+
 /// The positions (bohr) and charges of the nuclei, read again from the
 /// structure's file (for full precision and pseudopotential charges).
 fn nuclei(structure: &LoadedStructure) -> (Vec<glam::DVec3>, Vec<f64>) {

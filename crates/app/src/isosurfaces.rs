@@ -55,6 +55,11 @@ pub(crate) struct SurfaceSettings {
     /// instead of the positive/negative colors. Off by default: orbitals
     /// keep the usual blue/red signs.
     pub(crate) by_fragment: bool,
+    /// A total density of the whole molecule colored by the molecular
+    /// electrostatic potential on it (red negative, blue positive), the
+    /// range +/- `potential_range` au, or automatic (`None`).
+    pub(crate) potential: bool,
+    pub(crate) potential_range: Option<f32>,
 }
 
 /// Appearance > Orbital colors: the pair new orbitals, cubes and the spin
@@ -132,6 +137,8 @@ impl Default for SurfaceSettings {
             negative_color: OrbitalColors::BlueRed.colors().1,
             opacity: DEFAULT_ISOSURFACE_OPACITY,
             by_fragment: false,
+            potential: false,
+            potential_range: None,
         }
     }
 }
@@ -147,7 +154,7 @@ impl SurfaceSettings {
 /// The settings that change the extracted mesh itself (the others only
 /// change how an existing mesh is colored).
 #[derive(Clone, Copy, PartialEq)]
-struct ExtractionKey {
+pub(crate) struct ExtractionKey {
     isovalue: f32,
     refinement: usize,
     both_signs: bool,
@@ -236,6 +243,11 @@ pub(crate) struct Surface {
     /// The surface reaches a face of its grid's box at the last
     /// extraction, so it is cut flat there.
     pub(crate) reaches_edge: bool,
+    /// The electrostatic potential (au) at each corner of the positive
+    /// mesh, for the extraction it was computed for.
+    pub(crate) potential: Option<(ExtractionKey, std::sync::Arc<Vec<f32>>)>,
+    /// A potential being computed in the background, for that extraction.
+    pub(crate) potential_pending: Option<(ExtractionKey, std::sync::mpsc::Receiver<Vec<f32>>)>,
 }
 
 /// Whether a point on a face of the grid's box is beyond the isovalue:
@@ -254,7 +266,82 @@ fn reaches_edge(grid: &ScalarGrid, isovalue: f32, both_signs: bool) -> bool {
 
 impl Surface {
     pub(crate) fn new(label: String, grid: ScalarGrid, settings: SurfaceSettings, source: SurfaceSource) -> Self {
-        Self { label, source, grid, visible: false, settings, fragment_tint: None, note: None, caption_facts: None, positive: None, negative: None, extracted_with: None, reaches_edge: false }
+        Self {
+            label,
+            source,
+            grid,
+            visible: false,
+            settings,
+            fragment_tint: None,
+            note: None,
+            caption_facts: None,
+            positive: None,
+            negative: None,
+            extracted_with: None,
+            reaches_edge: false,
+            potential: None,
+            potential_pending: None,
+        }
+    }
+
+    /// A total density of the whole molecule: the surface the electrostatic
+    /// potential can color.
+    pub(crate) fn takes_potential(&self) -> bool {
+        matches!(&self.source, SurfaceSource::Density { spin: false, part: None, .. })
+    }
+
+    /// The potential's colors are wanted and its values match the mesh.
+    pub(crate) fn potential_values(&self) -> Option<&[f32]> {
+        if !(self.settings.potential && self.takes_potential()) {
+            return None;
+        }
+        match (&self.potential, self.extracted_with) {
+            (Some((key, values)), Some(current)) if *key == current => Some(values),
+            _ => None,
+        }
+    }
+
+    /// The potential is wanted but not (yet) computed for the current mesh.
+    pub(crate) fn needs_potential(&self) -> bool {
+        self.visible && self.settings.potential && self.takes_potential() && self.extracted_with.is_some() && self.potential_values().is_none()
+    }
+
+    /// The color range of the potential: set, or automatic (the 95th
+    /// percentile of its magnitude on the surface, to two significant
+    /// digits).
+    pub(crate) fn potential_range(&self) -> Option<f32> {
+        if let Some(range) = self.settings.potential_range {
+            return Some(range);
+        }
+        let values = self.potential_values()?;
+        let mut magnitudes: Vec<f32> = values.iter().map(|v| v.abs()).collect();
+        magnitudes.sort_by(f32::total_cmp);
+        let p95 = *magnitudes.get(magnitudes.len() * 95 / 100)?;
+        Some(round_up_two_digits(p95))
+    }
+
+    /// The unique corners of the positive mesh (bohr) and, per corner, its
+    /// index among them.
+    pub(crate) fn potential_points(&self) -> Option<(Vec<glam::DVec3>, Vec<usize>)> {
+        let mesh = self.positive.as_ref()?;
+        let mut index: std::collections::HashMap<[u32; 3], usize> = std::collections::HashMap::new();
+        let mut points = Vec::new();
+        let corners = mesh
+            .positions
+            .iter()
+            .map(|p| {
+                *index.entry([p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]).or_insert_with(|| {
+                    points.push(glam::DVec3::new(p.x as f64, p.y as f64, p.z as f64) / apost3dview_core::units::ANGSTROM_PER_BOHR);
+                    points.len() - 1
+                })
+            })
+            .collect();
+        Some((points, corners))
+    }
+
+    /// The key of the mesh shown now.
+    pub(crate) fn extraction(&self) -> Option<ExtractionKey> {
+        self.extracted_with
     }
 
     /// A total or spin density, which has its own defaults
@@ -323,6 +410,13 @@ impl Surface {
 
     fn push_vertices(&self, vertices: &mut Vec<IsosurfaceVertex>) {
         let s = &self.settings;
+        if let (Some(values), Some(range), Some(mesh)) = (self.potential_values(), self.potential_range(), &self.positive) {
+            let scale = potential_scale(range);
+            for ((position, normal), &value) in mesh.positions.iter().zip(&mesh.normals).zip(values) {
+                vertices.push(IsosurfaceVertex { position: position.to_array(), _padding0: 0.0, normal: normal.to_array(), _padding1: 0.0, color: scale.color(value as f64), opacity: s.opacity });
+            }
+            return;
+        }
         if let (true, Some(tint)) = (s.by_fragment, &self.fragment_tint)
             && !tint.is_empty()
         {
@@ -463,15 +557,86 @@ impl App {
         if ctx.dragged_id().is_some() {
             return;
         }
-        let Some(structure) = self.active_structure.and_then(|i| self.structures.get_mut(i)) else { return };
+        let Some(active) = self.active_structure else { return };
+        let Some(structure) = self.structures.get_mut(active) else { return };
         let mut changed = false;
         for surface in structure.surfaces.list.iter_mut().filter(|s| s.needs_extraction()) {
             surface.extract();
             changed = true;
         }
+        changed |= self.update_potentials(active, false);
+        if self.structures[active].surfaces.list.iter().any(|s| s.potential_pending.is_some()) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
         if changed {
             self.rebuild_isosurface();
         }
+    }
+
+    /// The electrostatic potential on the shown total densities that ask
+    /// for it: collected from finished background computations, started for
+    /// meshes that lack it (in the background for large ones, unless
+    /// `wait`, as for an export, which computes it at once). Whether any
+    /// surface's colors changed.
+    pub(crate) fn update_potentials(&mut self, index: usize, wait: bool) -> bool {
+        let mut changed = false;
+        let mut failure = None;
+        let Some(structure) = self.structures.get_mut(index) else { return false };
+        for surface in structure.surfaces.list.iter_mut() {
+            let Some((key, receiver)) = &surface.potential_pending else { continue };
+            let result = if wait { receiver.recv().map_err(|_| std::sync::mpsc::TryRecvError::Disconnected) } else { receiver.try_recv() };
+            match result {
+                Ok(values) => {
+                    if surface.extraction() == Some(*key) {
+                        surface.potential = Some((*key, std::sync::Arc::new(values)));
+                        changed = true;
+                    }
+                    surface.potential_pending = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => surface.potential_pending = None,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        let wanted: Vec<usize> = (0..structure.surfaces.list.len())
+            .filter(|&i| {
+                let s = &structure.surfaces.list[i];
+                s.needs_potential() && s.potential_pending.as_ref().is_none_or(|(key, _)| s.extraction() != Some(*key))
+            })
+            .collect();
+        for i in wanted {
+            let kind = match &structure.surfaces.list[i].source {
+                SurfaceSource::Density { natural, .. } => natural.clone(),
+                _ => None,
+            };
+            let charge = match crate::orbitals::charge_distribution(structure, kind.as_deref()) {
+                Ok(charge) => charge,
+                Err(err) => {
+                    structure.surfaces.list[i].settings.potential = false;
+                    failure = Some(err);
+                    continue;
+                }
+            };
+            let surface = &mut structure.surfaces.list[i];
+            let (Some((points, corners)), Some(key)) = (surface.potential_points(), surface.extraction()) else { continue };
+            // Up to a few thousand points take well under a second: at once.
+            if wait || points.len() < 4000 {
+                let values = charge.potentials(&points);
+                surface.potential = Some((key, std::sync::Arc::new(corners.iter().map(|&c| values[c] as f32).collect())));
+                surface.potential_pending = None;
+                changed = true;
+            } else {
+                let (sender, receiver) = std::sync::mpsc::channel();
+                std::thread::spawn(move || {
+                    let values = charge.potentials(&points);
+                    let _ = sender.send(corners.iter().map(|&c| values[c] as f32).collect());
+                });
+                surface.potential_pending = Some((key, receiver));
+            }
+        }
+        if let Some(err) = failure {
+            self.show_warning(format!("The electrostatic potential could not be computed: {err}"));
+        }
+        changed
     }
 
     /// Extracts the shown surfaces of structure `index` whose meshes are
@@ -481,6 +646,11 @@ impl App {
             for surface in structure.surfaces.list.iter_mut().filter(|s| s.needs_extraction()) {
                 surface.extract();
             }
+        }
+        // The potential at once (waiting for one being computed in the
+        // background), and the colors it brings into the vertex buffer.
+        if self.update_potentials(index, true) && self.active_structure == Some(index) {
+            self.rebuild_isosurface();
         }
     }
 
@@ -503,12 +673,27 @@ impl App {
     }
 }
 
+/// A point of a surface (bohr) and the electrostatic potential there (au).
+pub type PotentialSample = ([f64; 3], f32);
+
 /// Test hooks of the Surfaces area: what the tests read and set directly.
 impl crate::app::App {
     /// The active structure's surfaces, with whether each is shown — for
     /// tests.
     pub fn surface_labels(&self) -> Vec<(String, bool)> {
         self.active_structure.and_then(|i| self.structures.get(i)).map(|s| s.surfaces.list.iter().map(|x| (x.label.clone(), x.visible)).collect()).unwrap_or_default()
+    }
+
+    /// The electrostatic potential on the active structure's first surface
+    /// colored by it: its color range and every `step`-th vertex (bohr) with
+    /// its value (au) — for tests.
+    pub fn surface_potential(&self, step: usize) -> Option<(f32, Vec<PotentialSample>)> {
+        let structure = self.active_structure.and_then(|i| self.structures.get(i))?;
+        let surface = structure.surfaces.list.iter().find(|s| s.potential_values().is_some())?;
+        let values = surface.potential_values()?;
+        let (points, corners) = surface.potential_points()?;
+        let samples = corners.iter().zip(values).step_by(step.max(1)).map(|(&c, &v)| (points[c].to_array(), v)).collect();
+        Some((surface.potential_range()?, samples))
     }
 
     /// The active structure's surfaces' positive and negative colors, in
@@ -645,4 +830,19 @@ mod sort_tests {
         names.sort_by_key(|n| natural_parts(n));
         assert_eq!(names, vec!["EFO 2 \u{3b1}", "HOMO", "MO 9", "MO 10", "MO 11"]);
     }
+}
+
+/// The electrostatic potential's colors: red negative, blue positive, from
+/// -range to +range (au).
+pub(crate) fn potential_scale(range: f32) -> apost3dview_render::ColorScale {
+    apost3dview_render::ColorScale::Diverging { max_abs: range as f64, log: false, half: apost3dview_render::Half::Both, reversed: false }
+}
+
+/// `value` rounded up to two significant digits (0.0437 -> 0.044).
+fn round_up_two_digits(value: f32) -> f32 {
+    if value <= 0.0 {
+        return 0.01;
+    }
+    let scale = 10f32.powf(value.log10().floor() - 1.0);
+    (value / scale).ceil() * scale
 }

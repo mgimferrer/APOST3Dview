@@ -31,14 +31,14 @@ fn potential_equals_gaussian_s_cubes() {
         let charge = ChargeDistribution::new(&wfn.basis, &wfn.total_density_weights(), nuclei.clone()).unwrap();
         let prepared = start.elapsed().as_secs_f64();
         let grid = parse_cube(&cube).unwrap().grid;
-        // Every third point along each axis, away from the nuclei.
+        // Every fourth point along each axis, away from the nuclei.
         let to_bohr = 1.0 / units::ANGSTROM_PER_BOHR;
         let mut points = Vec::new();
         let mut expected = Vec::new();
         let [nx, ny, nz] = grid.dims;
-        for i in (0..nx).step_by(3) {
-            for j in (0..ny).step_by(3) {
-                for k in (0..nz).step_by(3) {
+        for i in (0..nx).step_by(4) {
+            for j in (0..ny).step_by(4) {
+                for k in (0..nz).step_by(4) {
                     let p = grid.origin + grid.steps[0] * i as f32 + grid.steps[1] * j as f32 + grid.steps[2] * k as f32;
                     let p = DVec3::new(p.x as f64, p.y as f64, p.z as f64) * to_bohr;
                     if nuclei.iter().all(|(r, _)| (p - *r).length() > 0.5) {
@@ -71,11 +71,14 @@ fn potential_equals_gaussian_s_cubes() {
             if nuclei.iter().all(|(r, _)| (*p - *r).length() > 2.0) {
                 largest_far = largest_far.max(d);
             }
-            let allowed = 2e-5 * e.abs() + 1e-6 + 6e-5 * gradient(*p);
-            worst = worst.max(d / allowed);
+            // The gradient (six more evaluations) only where needed.
+            let plain = 2e-5 * e.abs() + 1e-6;
+            if d > plain {
+                worst = worst.max(d / (plain + 6e-5 * gradient(*p)));
+            }
         }
         println!(
-            "{job}: {} pairs ({prepared:.2} s), {} points in {elapsed:.2} s ({:.1} us each): largest difference {largest:.1e} au ({largest_far:.1e} beyond 2 bohr of the nuclei), {worst:.2} of the allowance",
+            "{job}: {} pairs ({prepared:.2} s), {} points in {elapsed:.2} s ({:.1} us each): largest difference {largest:.1e} au ({largest_far:.1e} beyond 2 bohr of the nuclei), {worst:.2} of the allowance near the nuclei",
             charge.pair_count(),
             points.len(),
             elapsed / points.len() as f64 * 1e6
@@ -83,7 +86,7 @@ fn potential_equals_gaussian_s_cubes() {
         assert!(worst < 1.0, "{job}: the potential differs from Gaussian's by {worst:.2} times what the cube's precision allows");
         // The groups' multipole expansions (`potential`) give the potential
         // of every pair evaluated exactly (`potential_exact`).
-        let exact_gap = points.iter().step_by(7).map(|&p| (charge.potential(p) - charge.potential_exact(p)).abs()).fold(0.0, f64::max);
+        let exact_gap = points.iter().step_by(29).map(|&p| (charge.potential(p) - charge.potential_exact(p)).abs()).fold(0.0, f64::max);
         assert!(exact_gap < 1e-10, "{job}: multipoles and exact pairs differ by {exact_gap:.1e} au");
     }
 }

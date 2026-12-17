@@ -615,6 +615,9 @@ impl App {
             };
             ui.label(RichText::new(note).small().color(ui.visuals().warn_fg_color));
         }
+        let takes_potential = surface.takes_potential();
+        let shown_range = surface.potential_range();
+        let computing = surface.potential_pending.is_some();
         let before = surface.settings;
         let s = &mut surface.settings;
         ui.horizontal(|ui| {
@@ -633,6 +636,34 @@ impl App {
             }
             ui.add(Slider::new(&mut s.opacity, 0.05..=1.0).text("opacity"));
         });
+        if takes_potential {
+            if ui
+                .checkbox(&mut s.potential, "Colored by the electrostatic potential")
+                .on_hover_text("The molecular electrostatic potential of the nuclei and this density, computed exactly at every point of the surface: red where it is negative (electron rich), blue where positive")
+                .changed()
+                && s.potential
+            {
+                // A potential map reads best opaque (Translucent turns it back).
+                s.opacity = 1.0;
+            }
+            if s.potential {
+                ui.horizontal(|ui| {
+                    let mut automatic = s.potential_range.is_none();
+                    let mut value = s.potential_range.or(shown_range).unwrap_or(0.05);
+                    ui.label("Range \u{b1}");
+                    if ui.add_enabled(!automatic, egui::DragValue::new(&mut value).speed(0.001).range(0.0001..=10.0).max_decimals(4)).changed() {
+                        s.potential_range = Some(value);
+                    }
+                    ui.label("au");
+                    if ui.checkbox(&mut automatic, "Automatic").on_hover_text("The range that covers 95% of the surface").changed() {
+                        s.potential_range = if automatic { None } else { Some(value) };
+                    }
+                });
+                if computing {
+                    ui.label(RichText::new("Computing the electrostatic potential...").small().weak());
+                }
+            }
+        }
         if surface.fragment_tint.is_some() {
             ui.checkbox(&mut s.by_fragment, "Color by fragment")
                 .on_hover_text("Color the orbital with its fragment's color from the APOST-3D window (blended for an orbital shared between fragments) instead of the positive/negative colors below");

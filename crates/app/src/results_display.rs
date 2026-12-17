@@ -154,7 +154,13 @@ impl App {
 
     pub(crate) fn results_legend(&self) -> Option<Legend> {
         let structure = self.active_structure.and_then(|i| self.structures.get(i))?;
-        self.results_scene(structure)?.legend
+        self.structure_legend(structure)
+    }
+
+    /// The legend of a structure's picture: its APOST-3D values, or else the
+    /// electrostatic potential on a shown total density.
+    pub(crate) fn structure_legend(&self, structure: &crate::state::LoadedStructure) -> Option<Legend> {
+        self.results_scene(structure).and_then(|s| s.legend).or_else(|| potential_legend(structure))
     }
 
     /// The legend drawn into an exported image's pixels.
@@ -264,4 +270,17 @@ impl App {
     pub fn legend_end_colors(&self) -> Option<([f32; 3], [f32; 3])> {
         self.results_legend().map(|l| (l.scale.bar_color(0.0), l.scale.bar_color(1.0)))
     }
+}
+
+/// The legend of the electrostatic potential on the first shown total
+/// density colored by it.
+fn potential_legend(structure: &crate::state::LoadedStructure) -> Option<Legend> {
+    let surface = structure.surfaces.list.iter().find(|s| s.visible && s.potential_values().is_some())?;
+    let range = surface.potential_range()?;
+    Some(Legend {
+        title: format!("Electrostatic potential on the density surface ({}), au", surface.isovalue_text()),
+        scale: crate::isosurfaces::potential_scale(range),
+        decimals: if range < 0.1 { 3 } else { 2 },
+        size: 1.0,
+    })
 }

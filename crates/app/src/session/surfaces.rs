@@ -76,6 +76,12 @@ pub(super) struct SurfaceState {
     /// Analysis orbitals colored by fragment (default off).
     #[serde(default)]
     pub(super) by_fragment: bool,
+    /// A total density colored by the electrostatic potential, and its
+    /// range (au; absent = automatic). Both absent when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) potential: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) potential_range: Option<f32>,
     #[serde(flatten)]
     pub(super) origin: SurfaceOrigin,
 }
@@ -116,6 +122,8 @@ pub(super) fn saved_surfaces(structure: &LoadedStructure, base: &Path) -> Vec<Su
                 negative_color: color_to_array(s.negative_color),
                 opacity: s.opacity,
                 by_fragment: s.by_fragment,
+                potential: s.potential,
+                potential_range: s.potential_range,
                 origin,
             }
         })
@@ -135,6 +143,8 @@ impl App {
             negative_color: color_from_array(s.negative_color),
             opacity: s.opacity.clamp(0.05, 1.0),
             by_fragment: s.by_fragment,
+            potential: s.potential,
+            potential_range: s.potential_range,
         };
 
         // Orbitals, grouped by set and grid so each group is one batched

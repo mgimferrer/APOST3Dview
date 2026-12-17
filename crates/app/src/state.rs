@@ -158,6 +158,9 @@ pub(crate) struct StructureSurfaces {
     /// per density they were computed from (`None` the occupied orbitals,
     /// `Some(kind)` a correlated one), the first time a part is drawn.
     pub(crate) density_atoms: Vec<(Option<String>, Result<apost3dview_core::AtomCells, String>)>,
+    /// The density's charge distribution with the nuclei, for the
+    /// electrostatic potential: one per density (as `density_atoms`).
+    pub(crate) charges: Vec<(Option<String>, std::sync::Arc<apost3dview_core::ChargeDistribution>)>,
     pub(crate) selected_spin_density: bool,
     /// The part of the molecule the ticked densities are drawn for: the
     /// whole molecule (`None`), or its share of them (atomic and fragment

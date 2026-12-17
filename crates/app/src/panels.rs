@@ -504,7 +504,7 @@ impl App {
 
         // One legend below the grid when every panel shows the same one;
         // otherwise each panel keeps its own.
-        let legends: Vec<Option<Legend>> = panels.iter().map(|p| self.results_scene(&self.structures[p.structure]).and_then(|s| s.legend)).collect();
+        let legends: Vec<Option<Legend>> = panels.iter().map(|p| self.structure_legend(&self.structures[p.structure])).collect();
         let shared = legends.first().cloned().flatten().filter(|first| legends.iter().all(|l| l.as_ref() == Some(first)));
         let footer_legend = if settings.mode == ImageMode::Panels { shared } else { None };
         for (panel, legend) in panels.iter_mut().zip(&legends) {
