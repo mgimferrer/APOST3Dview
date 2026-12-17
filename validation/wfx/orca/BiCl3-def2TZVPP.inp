@@ -1,0 +1,10 @@
+# BiCl3-def2TZVPP: the same wavefunction as .wfx/.wfn (orca_2aim) and .fchk (orca2fchk.py), APOST3Dview reader validation
+! B3LYP def2-TZVPP TightSCF
+%pal nprocs 8 end
+%maxcore 2000
+* xyz 0 1
+Bi     0.00000000    -0.00000000     0.44597335
+Cl     0.00000000     2.15662716    -0.72579977
+Cl     1.86769391    -1.07831358    -0.72579977
+Cl    -1.86769391    -1.07831358    -0.72579977
+*

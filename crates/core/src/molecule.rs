@@ -116,6 +116,12 @@ impl Molecule {
         Ok(Self::from_atoms(atomic_numbers, positions))
     }
 
+    /// The molecule of a `.wfx` or `.wfn` file.
+    pub fn from_aim(path: &Path) -> io::Result<Self> {
+        let file = crate::aim::parse_aim(path)?;
+        Ok(Self::from_atoms(file.atomic_numbers.clone(), file.positions_angstrom()))
+    }
+
     pub fn bounding_sphere(&self) -> (Vec3, f32) {
         if self.positions.is_empty() {
             return (Vec3::ZERO, 1.0);

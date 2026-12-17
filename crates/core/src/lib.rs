@@ -2,6 +2,7 @@
 //! No rendering dependencies — kept separate so the render/app crates can't accidentally
 //! couple parsing logic to wgpu or egui.
 
+pub mod aim;
 pub mod apost;
 pub mod apost_input;
 pub mod atomic_weights;
@@ -19,6 +20,7 @@ pub mod measurement;
 pub mod molden;
 pub mod molecule;
 pub mod superpose;
+pub mod tfvc;
 pub mod trajectory;
 pub mod units;
 pub mod wavefunction;
@@ -29,6 +31,7 @@ pub use apost::{
     report_path_for, results_path_for, wavefunction_path_for, ApostResults, Enpart, EnpartFunctional, Fragment, FunctionalComponent, GeosDistance, TwoElectronIntegration, ENPART_TERMS, GEOS_DISTANCE_IDS, FragmentCoverage, FrontierEfo, FrontierEfos, FrontierKind, FrontierOrbital, IndexEntry, MatrixObject, OrbitalDetail, OrbitalLabel, OrbitalSet,
     Quantity, QuantityKind, TableCell, TableColumn, TableObject,
 };
+pub use aim::{parse_aim, parse_aim_wavefunction, parse_wfn, parse_wfn_geometry, parse_wfx, parse_wfx_geometry, AimFile};
 pub use apost_input::{orca_functional, read_apost_input, read_fchk_facts, AimScheme, ApostInput, DmFiles, EnpartMethod, EnpartOptions, FchkFacts, FchkProgram, OxidationStates, ReadInput, ENPART_FUNCTIONALS, ORCA_FUNCTIONALS};
 pub use atomic_weights::{AtomCells, AtomicWeights, CellScratch};
 pub use fragmentation::{fragments_around, separate_molecules};
@@ -70,13 +73,14 @@ pub(crate) fn parse_fortran<T: std::str::FromStr>(token: &str) -> Option<T> {
     None
 }
 pub use element::{atomic_number_from_symbol, element_data, hill_formula, ElementData};
-pub use gto::{evaluate_basis_functions, evaluate_mo, generate_density_grid, generate_density_part_grid, generate_mo_grids, generate_weighted_mo_grids};
+pub use gto::{density_at_points, evaluate_basis_functions, evaluate_mo, generate_density_grid, generate_density_part_grid, generate_mo_grids, generate_weighted_mo_grids};
 pub use interpolation::refine_grid;
 pub use isosurface::{extract_isosurface, IsosurfaceMesh};
 pub use measurement::{measure, MeasurementKind};
 pub use molden::{parse_molden_geometry, parse_molden_wavefunction};
 pub use molecule::{bond_cutoff, perceive_bonds, Bond, BondOrder, Molecule};
 pub use superpose::{superpose, Superposition};
+pub use tfvc::{tfvc_weights, RatioNote};
 pub use units::LengthUnit;
 pub use wavefunction::{parse_fchk_wavefunction, BasisSet, MolecularOrbitals, Shell, Wavefunction};
 pub use trajectory::{bond_presence, comment_energy, positions_at, Trajectory, BOND_FADE_END};

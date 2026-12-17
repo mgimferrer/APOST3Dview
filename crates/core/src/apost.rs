@@ -1121,6 +1121,7 @@ mod tests {
             coordinates_bohr: m.coordinates_bohr,
             n_basis_functions: Some(48),
             scf_energy: Some(-152.0623683353657),
+            nuclear_charges: None,
         }
     }
 

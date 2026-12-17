@@ -24,18 +24,21 @@ pub(crate) enum FileKind {
     Molden,
     Xyz,
     Cube,
+    /// AIM wavefunction files, `.wfx` and `.wfn` (Gaussian, ORCA, ...).
+    Aim,
     ApostResults,
     Session,
 }
 
 impl FileKind {
-    pub(crate) const ALL: [FileKind; 6] = [FileKind::Fchk, FileKind::Molden, FileKind::Xyz, FileKind::Cube, FileKind::ApostResults, FileKind::Session];
+    pub(crate) const ALL: [FileKind; 7] = [FileKind::Fchk, FileKind::Molden, FileKind::Aim, FileKind::Xyz, FileKind::Cube, FileKind::ApostResults, FileKind::Session];
 
     /// For the Open menu and the file dialog's filter.
     pub(crate) fn label(self) -> &'static str {
         match self {
             FileKind::Fchk => "Gaussian checkpoint (.fchk)",
             FileKind::Molden => "Molden (.molden)",
+            FileKind::Aim => "AIM wavefunction (.wfx, .wfn)",
             FileKind::Xyz => "XYZ coordinates (.xyz)",
             FileKind::Cube => "Gaussian cube (.cube)",
             FileKind::ApostResults => "APOST-3D results (.apost.json)",
@@ -49,6 +52,7 @@ impl FileKind {
         match self {
             FileKind::Fchk => &["fchk"],
             FileKind::Molden => &["molden", "inp"],
+            FileKind::Aim => &["wfx", "wfn"],
             FileKind::Xyz => &["xyz"],
             FileKind::Cube => &["cube"],
             FileKind::ApostResults => &["json"],
@@ -125,6 +129,7 @@ impl App {
                         None
                     }
                 }
+                Some(FileKind::Aim) => self.open_aim(&path),
                 Some(FileKind::Xyz) => self.open_xyz(&path, None),
                 Some(FileKind::Cube) => {
                     let opened = self.open_cube(&path, &given_surface);
@@ -181,6 +186,7 @@ impl App {
         match FileKind::of_path(path)? {
             FileKind::Fchk => self.open_wavefunction_file(path, Molecule::from_fchk, parse_fchk_wavefunction, true),
             FileKind::Molden => self.open_wavefunction_file(path, Molecule::from_molden, parse_molden_wavefunction, false),
+            FileKind::Aim => self.open_aim(path),
             FileKind::Xyz => self.open_xyz(path, frame),
             FileKind::Cube => {
                 let cube = parse_cube(path).ok()?;
@@ -189,6 +195,23 @@ impl App {
             FileKind::ApostResults => self.open_results(path),
             FileKind::Session => None,
         }
+    }
+
+    /// A `.wfx` or `.wfn` file: like a Molden file, plus a note when its
+    /// orbitals hold fewer electrons than the file says the molecule has
+    /// (ORCA's orca_2aim leaves out natural orbitals occupied by less than
+    /// one electron, so the density drawn lacks them).
+    fn open_aim(&mut self, path: &Path) -> Option<usize> {
+        let index = self.open_wavefunction_file(path, Molecule::from_aim, apost3dview_core::parse_aim_wavefunction, false)?;
+        if let Ok(file) = apost3dview_core::parse_aim(path)
+            && let Some((held, stated)) = file.missing_electrons()
+        {
+            self.show_warning(format!(
+                "{}: its orbitals hold {held:.4} of the {stated} electrons it states. The program that wrote it left out weakly occupied orbitals, so the density drawn lacks them.",
+                file_label(path)
+            ));
+        }
+        Some(index)
     }
 
     fn push_structure(&mut self, structure: LoadedStructure) -> usize {

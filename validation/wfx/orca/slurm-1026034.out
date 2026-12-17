@@ -1,0 +1,23 @@
+ORCA job H2O-T-ccpVTZ on tc-node03.uni-pc.gwdg.de, 8 process(es), started Thu Dec 17 16:55:49 CET 2026
+ORCA terminated normally
+Finished Thu Dec 17 16:56:07 CET 2026
+--- orca_2aim help
+Usage: orca_2aim BaseName [option]
+Options:
+-useall       Use all molecular orbitals (NO AIM standard)
+-makenatorbs  Generate natural orbitals on the fly for the IROOT chosen (AIQU)
+orca_2aim exit 0
+orca2fchk exit 0
+-rw-r--r--. 1 mgimferrer service     200 Dec 17 16:56 H2O-T-ccpVTZ.2aim.log
+-rw-r--r--. 1 mgimferrer service    3674 Dec 17 16:56 H2O-T-ccpVTZ.bibtex
+-rw-r--r--. 1 mgimferrer service  107648 Dec 17 16:56 H2O-T-ccpVTZ.densities
+-rw-r--r--. 1 mgimferrer service    3160 Dec 17 16:56 H2O-T-ccpVTZ.densitiesinfo
+-rw-r--r--. 1 mgimferrer service  172930 Dec 17 16:56 H2O-T-ccpVTZ.fchk
+-rw-r--r--. 1 mgimferrer service 1068060 Dec 17 16:56 H2O-T-ccpVTZ.gbw
+-rw-r--r--. 1 mgimferrer service     336 Dec 17 16:55 H2O-T-ccpVTZ.inp
+-rw-r--r--. 1 mgimferrer service     395 Dec 17 16:56 H2O-T-ccpVTZ.orca2fchk.log
+-rw-r--r--. 1 mgimferrer service   59143 Dec 17 16:56 H2O-T-ccpVTZ.out
+-rw-r--r--. 1 mgimferrer service   10412 Dec 17 16:56 H2O-T-ccpVTZ.property.txt
+-rw-r--r--. 1 mgimferrer service    1153 Dec 17 16:55 H2O-T-ccpVTZ.sh
+-rw-r--r--. 1 mgimferrer service   17827 Dec 17 16:56 H2O-T-ccpVTZ.wfn
+-rw-r--r--. 1 mgimferrer service   20697 Dec 17 16:56 H2O-T-ccpVTZ.wfx

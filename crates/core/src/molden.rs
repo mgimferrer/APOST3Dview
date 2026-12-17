@@ -281,6 +281,9 @@ fn parse_gto_section(sec: &Section, atoms: &[MoldenAtom], pure_d: bool, pure_f: 
             4 => pure_g,
             _ => false,
         };
+        if l == 4 && !is_pure {
+            return Err(invalid_data("Cartesian g shells ([15G]) aren't supported in Molden files (pure g shells are)"));
+        }
         shells.push(Shell { angular_momentum: l, is_pure, center, primitive_exponents: exponents, contraction_coefficients: coefficients });
     }
     Ok(shells)

@@ -1,0 +1,368 @@
+ Entering Gaussian System, Link 0=g16
+ Input=BiCl3-def2QZVPP-wfn.com
+ Output=BiCl3-def2QZVPP-wfn.log
+ Initial command:
+ /opt/software/g16/l1.exe "/scratch/Gau-3361918.inp" -scrdir="/scratch/"
+ Entering Link 1 = /opt/software/g16/l1.exe PID=   3361926.
+  
+ Copyright (c) 1988,1990,1992,1993,1995,1998,2003,2009,2016,
+            Gaussian, Inc.  All Rights Reserved.
+  
+ This is part of the Gaussian(R) 16 program.  It is based on
+ the Gaussian(R) 09 system (copyright 2009, Gaussian, Inc.),
+ the Gaussian(R) 03 system (copyright 2003, Gaussian, Inc.),
+ the Gaussian(R) 98 system (copyright 1998, Gaussian, Inc.),
+ the Gaussian(R) 94 system (copyright 1995, Gaussian, Inc.),
+ the Gaussian 92(TM) system (copyright 1992, Gaussian, Inc.),
+ the Gaussian 90(TM) system (copyright 1990, Gaussian, Inc.),
+ the Gaussian 88(TM) system (copyright 1988, Gaussian, Inc.),
+ the Gaussian 86(TM) system (copyright 1986, Carnegie Mellon
+ University), and the Gaussian 82(TM) system (copyright 1983,
+ Carnegie Mellon University). Gaussian is a federally registered
+ trademark of Gaussian, Inc.
+  
+ This software contains proprietary and confidential information,
+ including trade secrets, belonging to Gaussian, Inc.
+  
+ This software is provided under written license and may be
+ used, copied, transmitted, or stored only in accord with that
+ written license.
+  
+ The following legend is applicable only to US Government
+ contracts under FAR:
+  
+                    RESTRICTED RIGHTS LEGEND
+  
+ Use, reproduction and disclosure by the US Government is
+ subject to restrictions as set forth in subparagraphs (a)
+ and (c) of the Commercial Computer Software - Restricted
+ Rights clause in FAR 52.227-19.
+  
+ Gaussian, Inc.
+ 340 Quinnipiac St., Bldg. 40, Wallingford CT 06492
+  
+  
+ ---------------------------------------------------------------
+ Warning -- This program may not be used in any manner that
+ competes with the business of Gaussian, Inc. or will provide
+ assistance to any competitor of Gaussian, Inc.  The licensee
+ of this program is prohibited from giving any competitor of
+ Gaussian, Inc. access to this program.  By using this program,
+ the user acknowledges that Gaussian, Inc. is engaged in the
+ business of creating and licensing software in the field of
+ computational chemistry and represents and warrants to the
+ licensee that it is not a competitor of Gaussian, Inc. and that
+ it will not use this program in any manner prohibited above.
+ ---------------------------------------------------------------
+  
+
+ Cite this work as:
+ Gaussian 16, Revision A.03,
+ M. J. Frisch, G. W. Trucks, H. B. Schlegel, G. E. Scuseria, 
+ M. A. Robb, J. R. Cheeseman, G. Scalmani, V. Barone, 
+ G. A. Petersson, H. Nakatsuji, X. Li, M. Caricato, A. V. Marenich, 
+ J. Bloino, B. G. Janesko, R. Gomperts, B. Mennucci, H. P. Hratchian, 
+ J. V. Ortiz, A. F. Izmaylov, J. L. Sonnenberg, D. Williams-Young, 
+ F. Ding, F. Lipparini, F. Egidi, J. Goings, B. Peng, A. Petrone, 
+ T. Henderson, D. Ranasinghe, V. G. Zakrzewski, J. Gao, N. Rega, 
+ G. Zheng, W. Liang, M. Hada, M. Ehara, K. Toyota, R. Fukuda, 
+ J. Hasegawa, M. Ishida, T. Nakajima, Y. Honda, O. Kitao, H. Nakai, 
+ T. Vreven, K. Throssell, J. A. Montgomery, Jr., J. E. Peralta, 
+ F. Ogliaro, M. J. Bearpark, J. J. Heyd, E. N. Brothers, K. N. Kudin, 
+ V. N. Staroverov, T. A. Keith, R. Kobayashi, J. Normand, 
+ K. Raghavachari, A. P. Rendell, J. C. Burant, S. S. Iyengar, 
+ J. Tomasi, M. Cossi, J. M. Millam, M. Klene, C. Adamo, R. Cammi, 
+ J. W. Ochterski, R. L. Martin, K. Morokuma, O. Farkas, 
+ J. B. Foresman, and D. J. Fox, Gaussian, Inc., Wallingford CT, 2016.
+ 
+ ******************************************
+ Gaussian 16:  ES64L-G16RevA.03 25-Dec-2016
+                17-Dec-2026 
+ ******************************************
+ %nproc=8
+ Will use up to    8 processors via shared memory.
+ %mem=16GB
+ %chk=BiCl3-def2QZVPP-wfn.chk
+ --------------------------------------
+ # B3LYP/def2QZVPP scf=tight output=wfn
+ --------------------------------------
+ 1/38=1,172=1/1;
+ 2/12=2,17=6,18=5,40=1/2;
+ 3/5=45,7=202,11=2,25=1,30=1,74=-5/1,2,3;
+ 4//1;
+ 5/5=2,32=2,38=5/2;
+ 6/7=2,8=2,9=2,10=2,28=1/1;
+ 99/5=1,6=100,9=1/99;
+ ----------------------------------------------------------------------
+ BiCl3-def2QZVPP-wfn: one step, written as .fchk and .wfn (APOST-3Dview
+  reader validation)
+ ----------------------------------------------------------------------
+ Symbolic Z-matrix:
+ Charge =  0 Multiplicity = 1
+ 83                    0.        0.        0.44597 
+ 17                    0.        2.15663  -0.7258 
+ 17                    1.86769  -1.07831  -0.7258 
+ 17                   -1.86769  -1.07831  -0.7258 
+ 
+                          Input orientation:                          
+ ---------------------------------------------------------------------
+ Center     Atomic      Atomic             Coordinates (Angstroms)
+ Number     Number       Type             X           Y           Z
+ ---------------------------------------------------------------------
+      1         83           0        0.000000    0.000000    0.445973
+      2         17           0        0.000000    2.156627   -0.725800
+      3         17           0        1.867694   -1.078314   -0.725800
+      4         17           0       -1.867694   -1.078314   -0.725800
+ ---------------------------------------------------------------------
+                    Distance matrix (angstroms):
+                    1          2          3          4
+     1  Bi   0.000000
+     2  Cl   2.454403   0.000000
+     3  Cl   2.454403   3.735388   0.000000
+     4  Cl   2.454403   3.735388   3.735388   0.000000
+ Stoichiometry    BiCl3
+ Framework group  C3V[C3(Bi),3SGV(Cl)]
+ Deg. of freedom     2
+ Full point group                 C3V     NOp   6
+ Largest Abelian subgroup         CS      NOp   2
+ Largest concise Abelian subgroup CS      NOp   2
+                         Standard orientation:                         
+ ---------------------------------------------------------------------
+ Center     Atomic      Atomic             Coordinates (Angstroms)
+ Number     Number       Type             X           Y           Z
+ ---------------------------------------------------------------------
+      1         83           0        0.000000    0.000000    0.445973
+      2         17           0        0.000000    2.156627   -0.725800
+      3         17           0        1.867694   -1.078314   -0.725800
+      4         17           0       -1.867694   -1.078314   -0.725800
+ ---------------------------------------------------------------------
+ Rotational constants (GHZ):           1.4870077           1.4870077           1.0357726
+ Standard basis: def2QZVPP (5D, 7F)
+ There are   212 symmetry adapted cartesian basis functions of A'  symmetry.
+ There are   150 symmetry adapted cartesian basis functions of A"  symmetry.
+ There are   168 symmetry adapted basis functions of A'  symmetry.
+ There are   124 symmetry adapted basis functions of A"  symmetry.
+   292 basis functions,   537 primitive gaussians,   362 cartesian basis functions
+    37 alpha electrons       37 beta electrons
+       nuclear repulsion energy       375.7269775995 Hartrees.
+ NAtoms=    4 NActive=    4 NUniq=    2 SFac= 4.00D+00 NAtFMM=   60 NAOKFM=F Big=F
+ Integral buffers will be    131072 words long.
+ Raffenetti 2 integral format.
+ Two-electron integral symmetry is turned on.
+ One-electron integrals computed using PRISM.
+   6 Symmetry operations used in ECPInt.
+ ECPInt:  NShTT=    3916 NPrTT=   14680 LenC2=    3671 LenP2D=   10489.
+ LDataN:  DoStor=T MaxTD1= 9 Len=  602
+ NBasis=   292 RedAO= T EigKep=  4.14D-04  NBF=   168   124
+ NBsUse=   292 1.00D-06 EigRej= -1.00D+00 NBFU=   168   124
+ Defaulting to unpruned grid for atomic number  83.
+ ExpMin= 4.78D-02 ExpMax= 1.47D+06 ExpMxC= 1.67D+03 IAcc=3 IRadAn=         5 AccDes= 0.00D+00
+ Harris functional with IExCor=  402 and IRadAn=       5 diagonalized for initial guess.
+ HarFok:  IExCor=  402 AccDes= 0.00D+00 IRadAn=         5 IDoV= 1 UseB2=F ITyADJ=14
+ ICtDFT=  3500011 ScaDFX=  1.000000  1.000000  1.000000  1.000000
+ Defaulting to unpruned grid for atomic number  83.
+ FoFCou: FMM=F IPFlag=           0 FMFlag=      100000 FMFlg1=           0
+         NFxFlg=           0 DoJE=T BraDBF=F KetDBF=T FulRan=T
+         wScrn=  0.000000 ICntrl=       500 IOpCl=  0 I1Cent=   200000004 NGrid=           0
+         NMat0=    1 NMatS0=      1 NMatT0=    0 NMatD0=    1 NMtDS0=    0 NMtDT0=    0
+ Petite list used in FoFCou.
+ Initial guess orbital symmetries:
+       Occupied  (E) (E) (A1) (A1) (E) (E) (A1) (E) (E) (A1) (E)
+                 (E) (E) (E) (A2) (A1) (A1) (E) (E) (E) (E) (A1)
+                 (E) (E) (A1) (E) (E) (A1) (E) (E) (A1) (E) (E)
+                 (E) (E) (A2) (A1)
+       Virtual   (A1) (E) (E) (A1) (A1) (E) (E) (E) (E) (A1) (E)
+                 (E) (A1) (E) (E) (A1) (E) (E) (A2) (E) (E) (A1)
+                 (A2) (E) (E) (E) (E) (E) (E) (A2) (E) (E) (A1)
+                 (E) (E) (A1) (A1) (A1) (E) (E) (A1) (E) (E) (A1)
+                 (A2) (E) (E) (E) (E) (A1) (E) (E) (A1) (E) (E)
+                 (A2) (E) (E) (A1) (E) (E) (A2) (E) (E) (A1) (E)
+                 (E) (A2) (A1) (E) (E) (E) (E) (A1) (E) (E) (A1)
+                 (E) (E) (A1) (E) (E) (A2) (E) (E) (E) (E) (A2)
+                 (E) (E) (A1) (E) (E) (A1) (A2) (E) (E) (A2) (A1)
+                 (E) (E) (A1) (E) (E) (E) (E) (A1) (E) (E) (A1)
+                 (E) (E) (A1) (E) (E) (E) (E) (A2) (A1) (A1) (E)
+                 (E) (A1) (E) (E) (A1) (E) (E) (E) (E) (A1) (A2)
+                 (E) (E) (E) (E) (A1) (A2) (E) (E) (A1) (A1) (E)
+                 (E) (A2) (E) (E) (A1) (E) (E) (A2) (E) (E) (E)
+                 (E) (A2) (E) (E) (A1) (A2) (A1) (E) (E) (E) (E)
+                 (A1) (E) (E) (A1) (E) (E) (E) (E) (A2) (E) (E)
+                 (A1) (A2) (E) (E) (E) (E) (A2) (A1) (E) (E) (E)
+                 (E) (E) (E) (A1) (A2) (E) (E) (A1) (E) (E) (A1)
+                 (E) (E) (A2) (A1) (E) (E) (E) (E) (A1) (A1) (E)
+                 (E) (A1) (A2) (E) (E) (E) (E) (A1) (A1) (E) (E)
+                 (E) (E) (A2) (E) (E) (A2) (A1) (E) (E) (E) (E)
+                 (A1) (A1) (E) (E) (A1) (A1) (E) (E) (A2) (E) (E)
+                 (A1) (E) (E) (E) (E) (A1) (A1) (E) (E) (A1) (E)
+                 (E) (A1)
+ The electronic state of the initial guess is 1-A1.
+ Keep R1 ints in memory in symmetry-blocked form, NReq=1372912199.
+ Requested convergence on RMS density matrix=1.00D-08 within 128 cycles.
+ Requested convergence on MAX density matrix=1.00D-06.
+ Requested convergence on             energy=1.00D-06.
+ No special actions if energy rises.
+ Defaulting to unpruned grid for atomic number  83.
+ Defaulting to unpruned grid for atomic number  83.
+ Defaulting to unpruned grid for atomic number  83.
+ Defaulting to unpruned grid for atomic number  83.
+ Defaulting to unpruned grid for atomic number  83.
+ Defaulting to unpruned grid for atomic number  83.
+ Defaulting to unpruned grid for atomic number  83.
+ Defaulting to unpruned grid for atomic number  83.
+ SCF Done:  E(RB3LYP) =  -1595.57879822     A.U. after   10 cycles
+            NFock= 10  Conv=0.80D-08     -V/T= 2.1021
+
+ **********************************************************************
+
+            Population analysis using the SCF density.
+
+ **********************************************************************
+
+ Orbital symmetries:
+       Occupied  (E) (E) (A1) (E) (E) (A1) (E) (E) (A1) (A2) (E)
+                 (E) (E) (E) (A1) (A1) (E) (E) (A1) (E) (E) (E)
+                 (E) (A1) (A1) (E) (E) (A1) (E) (E) (A1) (E) (E)
+                 (E) (E) (A2) (A1)
+       Virtual   (A1) (E) (E) (A1) (A1) (E) (E) (E) (E) (A1) (E)
+                 (E) (A1) (E) (E) (A1) (E) (E) (A2) (E) (E) (A1)
+                 (A2) (E) (E) (E) (E) (E) (E) (A2) (E) (E) (A1)
+                 (E) (E) (A1) (A1) (A1) (A1) (E) (E) (E) (E) (A2)
+                 (A1) (E) (E) (E) (E) (A1) (E) (E) (A1) (E) (E)
+                 (A2) (E) (E) (A1) (E) (E) (A2) (A1) (E) (E) (A1)
+                 (E) (E) (A2) (A1) (E) (E) (E) (E) (A1) (E) (E)
+                 (E) (E) (E) (E) (A2) (A1) (E) (E) (E) (E) (A2)
+                 (E) (E) (A1) (E) (E) (A1) (A2) (E) (E) (A2) (A1)
+                 (E) (E) (A1) (E) (E) (E) (E) (A1) (E) (E) (A1)
+                 (E) (E) (A1) (E) (E) (A2) (E) (E) (A1) (A1) (E)
+                 (E) (A1) (E) (E) (A1) (E) (E) (E) (E) (A2) (A1)
+                 (E) (E) (A1) (E) (E) (A1) (A2) (E) (E) (A1) (E)
+                 (E) (E) (E) (A2) (A1) (E) (E) (A2) (E) (E) (A2)
+                 (E) (E) (E) (E) (A2) (A1) (A1) (E) (E) (E) (E)
+                 (A1) (E) (E) (A1) (E) (E) (E) (E) (A2) (E) (E)
+                 (A1) (A2) (E) (E) (E) (E) (A1) (E) (E) (A2) (E)
+                 (E) (E) (E) (A1) (E) (E) (A2) (A1) (E) (E) (A1)
+                 (E) (E) (A2) (A1) (E) (E) (E) (E) (A1) (A1) (E)
+                 (E) (A1) (A2) (E) (E) (E) (E) (A1) (A1) (E) (E)
+                 (E) (E) (A2) (E) (E) (A2) (A1) (E) (E) (E) (E)
+                 (A1) (A1) (E) (E) (A1) (A1) (E) (E) (A2) (E) (E)
+                 (A1) (E) (E) (E) (E) (A1) (A1) (E) (E) (A1) (E)
+                 (E) (A1)
+ The electronic state is 1-A1.
+ Alpha  occ. eigenvalues -- -101.52781-101.52781-101.52781  -9.45934  -9.45934
+ Alpha  occ. eigenvalues --   -9.45934  -7.21906  -7.21906  -7.21906  -7.21389
+ Alpha  occ. eigenvalues --   -7.21389  -7.21389  -7.21389  -7.21389  -7.21389
+ Alpha  occ. eigenvalues --   -6.06655  -3.79794  -3.79794  -3.79679  -1.15377
+ Alpha  occ. eigenvalues --   -1.15377  -1.14921  -1.14921  -1.14860  -0.84220
+ Alpha  occ. eigenvalues --   -0.80808  -0.80808  -0.63008  -0.39977  -0.39977
+ Alpha  occ. eigenvalues --   -0.37343  -0.34085  -0.34085  -0.32836  -0.32836
+ Alpha  occ. eigenvalues --   -0.32480  -0.31644
+ Alpha virt. eigenvalues --   -0.10269  -0.08865  -0.08865   0.03471   0.06592
+ Alpha virt. eigenvalues --    0.06967   0.06967   0.12334   0.12334   0.13925
+ Alpha virt. eigenvalues --    0.14243   0.14243   0.16940   0.18495   0.18495
+ Alpha virt. eigenvalues --    0.19787   0.21120   0.21120   0.22158   0.23422
+ Alpha virt. eigenvalues --    0.23422   0.26559   0.28506   0.29703   0.29703
+ Alpha virt. eigenvalues --    0.33378   0.33378   0.35573   0.35573   0.39388
+ Alpha virt. eigenvalues --    0.40833   0.40833   0.42060   0.43386   0.43386
+ Alpha virt. eigenvalues --    0.44637   0.51743   0.53419   0.57179   0.57276
+ Alpha virt. eigenvalues --    0.57276   0.62710   0.62710   0.63340   0.64595
+ Alpha virt. eigenvalues --    0.65495   0.65495   0.67771   0.67771   0.68467
+ Alpha virt. eigenvalues --    0.69827   0.69827   0.80635   0.89119   0.89119
+ Alpha virt. eigenvalues --    1.06961   1.07270   1.07270   1.08197   1.09286
+ Alpha virt. eigenvalues --    1.09286   1.09478   1.09657   1.10774   1.10774
+ Alpha virt. eigenvalues --    1.14071   1.14802   1.14802   1.17200   1.17280
+ Alpha virt. eigenvalues --    1.17286   1.17286   1.17458   1.17458   1.19041
+ Alpha virt. eigenvalues --    1.19152   1.19152   1.22196   1.22196   1.23783
+ Alpha virt. eigenvalues --    1.23783   1.24418   1.25101   1.29000   1.29000
+ Alpha virt. eigenvalues --    1.30180   1.30180   1.32290   1.32730   1.32730
+ Alpha virt. eigenvalues --    1.33314   1.34840   1.34840   1.41473   1.44204
+ Alpha virt. eigenvalues --    1.44463   1.44463   1.45576   1.47646   1.55656
+ Alpha virt. eigenvalues --    1.55656   1.63091   1.67579   1.67579   1.79483
+ Alpha virt. eigenvalues --    1.79483   1.83354   1.91076   1.91076   1.93475
+ Alpha virt. eigenvalues --    1.99046   1.99046   1.99674   2.11399   2.11399
+ Alpha virt. eigenvalues --    2.16125   2.16614   2.16614   2.19787   2.30648
+ Alpha virt. eigenvalues --    2.42970   2.42970   2.43288   2.50314   2.50314
+ Alpha virt. eigenvalues --    2.71982   2.93471   2.93471   3.04061   3.04061
+ Alpha virt. eigenvalues --    3.04406   3.05605   3.12560   3.12560   3.12701
+ Alpha virt. eigenvalues --    3.20718   3.20718   3.21986   3.23166   3.23451
+ Alpha virt. eigenvalues --    3.23451   3.33514   3.34477   3.34477   3.34781
+ Alpha virt. eigenvalues --    3.34781   3.35899   3.47081   3.52457   3.52457
+ Alpha virt. eigenvalues --    3.56409   3.56766   3.56766   3.57663   3.58002
+ Alpha virt. eigenvalues --    3.58002   3.58039   3.58039   3.58044   3.58059
+ Alpha virt. eigenvalues --    3.58227   3.59006   3.59006   3.60235   3.60235
+ Alpha virt. eigenvalues --    3.60382   3.61425   3.61425   3.65950   3.66530
+ Alpha virt. eigenvalues --    3.66530   3.72151   3.72151   3.73458   3.84493
+ Alpha virt. eigenvalues --    3.84493   3.86214   3.87182   3.87487   3.87487
+ Alpha virt. eigenvalues --    3.89410   3.89410   3.90236   3.90295   3.90295
+ Alpha virt. eigenvalues --    3.90363   3.91019   3.91019   3.94239   3.94239
+ Alpha virt. eigenvalues --    3.94245   3.96097   3.96097   3.96311   4.05037
+ Alpha virt. eigenvalues --    4.12209   4.12209   4.20551   4.29800   4.29800
+ Alpha virt. eigenvalues --    4.31140   4.32453   4.40049   4.40049   4.98454
+ Alpha virt. eigenvalues --    4.98454   5.02963   8.28386   8.29989   8.29989
+ Alpha virt. eigenvalues --    8.63985   8.70403   8.70711   8.70711   8.88938
+ Alpha virt. eigenvalues --    8.88938   8.96608  10.61022  10.61356  10.61356
+ Alpha virt. eigenvalues --   10.61968  10.61968  10.62380  10.70218  10.70218
+ Alpha virt. eigenvalues --   10.71425  10.71654  10.71880  10.71880  10.78128
+ Alpha virt. eigenvalues --   10.78128  10.78332  12.83037  28.56327  28.56327
+ Alpha virt. eigenvalues --   28.57378  35.37246  35.48156  35.48156  41.68524
+ Alpha virt. eigenvalues --   41.68668  41.68668  41.68730  41.68921  41.68921
+ Alpha virt. eigenvalues --   41.73623  41.73623  41.74563  77.66732  98.07402
+ Alpha virt. eigenvalues --   98.07402  98.08248 525.13475 525.13475 525.14673
+          Condensed to atoms (all electrons):
+               1          2          3          4
+     1  Bi  21.180223   0.209620   0.209620   0.209620
+     2  Cl   0.209620  17.214235  -0.013441  -0.013441
+     3  Cl   0.209620  -0.013441  17.214235  -0.013441
+     4  Cl   0.209620  -0.013441  -0.013441  17.214235
+ Mulliken charges:
+               1
+     1  Bi   1.190917
+     2  Cl  -0.396972
+     3  Cl  -0.396972
+     4  Cl  -0.396972
+ Sum of Mulliken charges =  -0.00000
+ Mulliken charges with hydrogens summed into heavy atoms:
+               1
+     1  Bi   1.190917
+     2  Cl  -0.396972
+     3  Cl  -0.396972
+     4  Cl  -0.396972
+ Electronic spatial extent (au):  <R**2>=           1114.3044
+ Charge=              0.0000 electrons
+ Dipole moment (field-independent basis, Debye):
+    X=              0.0000    Y=             -0.0000    Z=              3.8901  Tot=              3.8901
+ Quadrupole moment (field-independent basis, Debye-Ang):
+   XX=            -71.8241   YY=            -71.8241   ZZ=            -64.7791
+   XY=             -0.0000   XZ=             -0.0000   YZ=              0.0000
+ Traceless Quadrupole moment (field-independent basis, Debye-Ang):
+   XX=             -2.3483   YY=             -2.3483   ZZ=              4.6967
+   XY=             -0.0000   XZ=             -0.0000   YZ=              0.0000
+ Octapole moment (field-independent basis, Debye-Ang**2):
+  XXX=              0.0000  YYY=             -4.7276  ZZZ=             52.7502  XYY=             -0.0000
+  XXY=              4.7276  XXZ=             19.0979  XZZ=              0.0000  YZZ=              0.0000
+  YYZ=             19.0979  XYZ=              0.0000
+ Hexadecapole moment (field-independent basis, Debye-Ang**3):
+ XXXX=           -634.9916 YYYY=           -634.9916 ZZZZ=           -230.7256 XXXY=             -0.0000
+ XXXZ=             -0.0000 YYYX=              0.0000 YYYZ=             -3.3749 ZZZX=             -0.0000
+ ZZZY=             -0.0000 XXYY=           -211.6639 XXZZ=           -140.3303 YYZZ=           -140.3303
+ XXYZ=              3.3749 YYXZ=             -0.0000 ZZXY=              0.0000
+ N-N= 3.757269775995D+02 E-N=-4.477226489748D+03  KE= 1.447741627010D+03
+ Symmetry A'   KE= 9.191943225920D+02
+ Symmetry A"   KE= 5.285473044177D+02
+ 1\1\GINC-TC-NODE02\SP\RB3LYP\def2QZVPP\Bi1Cl3\MGIMFERRER\17-Dec-2026\0
+ \\# B3LYP/def2QZVPP scf=tight output=wfn\\BiCl3-def2QZVPP-wfn: one ste
+ p, written as .fchk and .wfn (APOST-3Dview reader validation)\\0,1\Bi,
+ 0,0.,0.,0.445973352\Cl,0,0.,2.156627157,-0.725799772\Cl,0,1.867693908,
+ -1.078313579,-0.725799772\Cl,0,-1.867693908,-1.078313579,-0.725799772\
+ \Version=ES64L-G16RevA.03\State=1-A1\HF=-1595.5787982\RMSD=8.048e-09\D
+ ipole=0.,0.,1.5304766\Quadrupole=-1.7459313,-1.7459313,3.4918626,0.,0.
+ ,0.\PG=C03V [C3(Bi1),3SGV(Cl1)]\\@
+
+ Writing a WFN file to "BiCl3-def2QZVPP-wfn.wfn"
+
+
+ NEVER LOSE YOUR IGNORANCE, IT CAN'T BE REPLACED.
+   -- ANDY CAPP
+ Job cpu time:       0 days  0 hours  2 minutes 38.9 seconds.
+ Elapsed time:       0 days  0 hours  0 minutes 24.1 seconds.
+ File lengths (MBytes):  RWF=     38 Int=      0 D2E=      0 Chk=      6 Scr=      1
+ Normal termination of Gaussian 16 at Thu Dec 17 17:08:39 2026.

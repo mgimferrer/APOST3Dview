@@ -1,7 +1,7 @@
 //! Atomic and fragment densities (Martí, 2026-12-17): the share of the
 //! density on a fragment or on selected atoms, w(r) rho(r), with the TFVC
-//! atoms of APOST-3D's results; offered only with real-space results,
-//! named after the part, kept in sessions.
+//! atoms of APOST-3D's results (or, without them, TFVC atoms computed from
+//! the density itself), named after the part, kept in sessions.
 
 mod common;
 
@@ -55,11 +55,22 @@ fn a_fragment_density_is_generated_and_kept_in_sessions() {
 }
 
 #[test]
-fn no_part_without_real_space_results() {
-    // A wavefunction alone: no weights, so no Part choice.
+fn a_wavefunction_alone_offers_parts_with_tfvc_atoms_from_its_density() {
+    // No APOST-3D results (since 2026-12-17): the share of selected atoms,
+    // with TFVC atoms computed from the density as APOST-3D does.
     let mut harness = app_with(vec![common::repo_dir().join("validation/gaussian/H2O-631G.fchk")]);
     harness.run_steps(3);
     harness.get_by_label("Orbitals...").click_accesskit();
     harness.run_steps(3);
-    assert!(harness.query_by_label("Part:").is_none());
+    harness.state_mut().select_atoms(&[0]);
+    harness.run_steps(3);
+    harness.get_by_label("Clear").click_accesskit();
+    harness.get_by_label("Total density").click_accesskit();
+    harness.run_steps(2);
+    harness.get_by_label("Part:");
+    choose_part(&mut harness, "O1");
+    harness.get_by_label("Generate 1 surface(s)").click_accesskit();
+    harness.run_steps(4);
+    let labels: Vec<String> = harness.state().surface_labels().into_iter().map(|(l, _)| l).collect();
+    assert_eq!(labels, ["Total density of O1 (TFVC)"], "{labels:?}");
 }

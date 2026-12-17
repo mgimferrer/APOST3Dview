@@ -305,6 +305,14 @@ impl App {
     /// per orbital, without an external `cubegen`/Multiwfn/APOST-3D step.
     pub(crate) fn generate_selected_orbitals(&mut self) {
         let Some(active) = self.active_structure else { return };
+        // A part of the densities without APOST-3D atoms: TFVC atoms from
+        // the density itself, computed now if not yet.
+        if let Some(structure) = self.structures.get_mut(active)
+            && structure.surfaces.density_part.is_some()
+        {
+            let kind = structure.surfaces.densities.as_ref().and_then(Densities::chosen).map(|n| n.kind.clone());
+            ensure_density_atoms(structure, kind.as_deref());
+        }
         let Some(structure) = self.structures.get(active) else { return };
         let Some(wfn) = &structure.surfaces.wavefunction else { return };
         let natural = structure.surfaces.densities.as_ref().and_then(Densities::chosen);
@@ -328,10 +336,10 @@ impl App {
         let padding = self.surfaces.generation.padding_bohr;
         // A part of the molecule: its weights from the results file.
         let part_cells = match &structure.surfaces.density_part {
-            Some(_) => match density_part_cells(structure) {
+            Some(_) => match density_part_cells(structure, natural.map(|n| n.kind.as_str())) {
                 Some(Ok(cells)) => Some(cells),
                 Some(Err(err)) => {
-                    self.show_warning(format!("The atomic weights of the results file can't be used: {err}"));
+                    self.show_warning(format!("The atomic weights can't be used: {err}"));
                     return;
                 }
                 None => None,
@@ -525,8 +533,79 @@ impl App {
 
 /// The atomic weights an atomic or fragment density is drawn with: those of
 /// the results file attached (real-space atoms only); `None` without them.
-pub(crate) fn density_part_cells(structure: &LoadedStructure) -> Option<Result<apost3dview_core::AtomCells, String>> {
+pub(crate) fn density_part_cells(structure: &LoadedStructure, kind: Option<&str>) -> Option<Result<apost3dview_core::AtomCells, String>> {
+    if let Some(cells) = results_atom_cells(structure) {
+        return Some(cells);
+    }
+    structure.surfaces.density_atoms.iter().find(|(k, _)| k.as_deref() == kind).map(|(_, cells)| cells.clone())
+}
+
+/// The real-space atoms of the APOST-3D results (TFVC, Becke), if any.
+fn results_atom_cells(structure: &LoadedStructure) -> Option<Result<apost3dview_core::AtomCells, String>> {
     structure.apost.results.as_ref()?.results.as_ref().ok()?.atom_cells()
+}
+
+/// Whether the Surfaces window offers parts of the densities: with the
+/// real-space atoms of APOST-3D results, or with TFVC atoms computed from
+/// the structure's own density.
+pub(crate) fn density_parts_offered(structure: &LoadedStructure) -> bool {
+    match results_atom_cells(structure) {
+        Some(cells) => cells.is_ok(),
+        None => structure.surfaces.wavefunction.is_some(),
+    }
+}
+
+/// TFVC atoms from the structure's own density (`kind`: a correlated
+/// density's natural orbitals, else the occupied orbitals), as APOST-3D
+/// derives them (`tfvc_weights`), when no APOST-3D results give atoms:
+/// computed once per density and kept.
+pub(crate) fn ensure_density_atoms(structure: &mut LoadedStructure, kind: Option<&str>) {
+    if results_atom_cells(structure).is_some() || structure.surfaces.density_atoms.iter().any(|(k, _)| k.as_deref() == kind) {
+        return;
+    }
+    let Some(wfn) = &structure.surfaces.wavefunction else { return };
+    let natural = kind.and_then(|k| structure.surfaces.densities.as_ref().and_then(|d| d.natural.iter().find(|n| n.kind == k)));
+    let terms = match natural {
+        Some(set) => set.density_weights(false),
+        None => Some(wfn.total_density_weights()),
+    };
+    // The nuclei as the wavefunction file gives them (bohr; charges below
+    // the atomic number for a pseudopotential).
+    let (positions, charges) = nuclei(structure);
+    let numbers = &structure.molecule.atomic_numbers;
+    let cells = match terms {
+        None => Err("no density".to_string()),
+        Some(terms) => apost3dview_core::tfvc_weights(numbers, &charges, &positions, |batches| apost3dview_core::density_at_points(&wfn.basis, &terms, batches)).and_then(|(weights, _)| {
+            let coordinates: Vec<[f64; 3]> = positions.iter().map(|p| p.to_array()).collect();
+            apost3dview_core::AtomCells::new(&weights, &coordinates)
+        }),
+    };
+    structure.surfaces.density_atoms.push((kind.map(str::to_string), cells));
+}
+
+/// The positions (bohr) and charges of the nuclei, read again from the
+/// structure's file (for full precision and pseudopotential charges).
+fn nuclei(structure: &LoadedStructure) -> (Vec<glam::DVec3>, Vec<f64>) {
+    let from_molecule = || {
+        let positions = structure.molecule.positions.iter().map(|p| glam::DVec3::new(p.x as f64, p.y as f64, p.z as f64) / apost3dview_core::units::ANGSTROM_PER_BOHR).collect();
+        (positions, structure.molecule.atomic_numbers.iter().map(|&z| z as f64).collect())
+    };
+    let Some(path) = &structure.source_path else { return from_molecule() };
+    let extension = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+    match extension.as_deref() {
+        Some("fchk") => match apost3dview_core::parse_fchk_summary(path) {
+            Ok(summary) => {
+                let charges = summary.nuclear_charges.clone().unwrap_or_else(|| summary.atomic_numbers.iter().map(|&z| z as f64).collect());
+                (summary.coordinates_bohr.iter().map(|c| glam::DVec3::from_array(*c)).collect(), charges)
+            }
+            Err(_) => from_molecule(),
+        },
+        Some("wfx" | "wfn") => match apost3dview_core::parse_aim(path) {
+            Ok(file) => (file.coordinates_bohr.clone(), file.nuclear_charges.clone()),
+            Err(_) => from_molecule(),
+        },
+        _ => from_molecule(),
+    }
 }
 
 /// The atomic definition's name for a density part's label ("TFVC").

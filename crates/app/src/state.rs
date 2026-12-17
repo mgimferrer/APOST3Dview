@@ -153,6 +153,11 @@ pub(crate) struct StructureSurfaces {
     pub(crate) selected_beta_mos: HashSet<usize>,
     /// The densities ticked for generation, beside the orbitals.
     pub(crate) selected_total_density: bool,
+    /// TFVC atoms computed from this structure's own density (no APOST-3D
+    /// results with real-space atoms), for the shares of its density: one
+    /// per density they were computed from (`None` the occupied orbitals,
+    /// `Some(kind)` a correlated one), the first time a part is drawn.
+    pub(crate) density_atoms: Vec<(Option<String>, Result<apost3dview_core::AtomCells, String>)>,
     pub(crate) selected_spin_density: bool,
     /// The part of the molecule the ticked densities are drawn for: the
     /// whole molecule (`None`), or its share of them (atomic and fragment

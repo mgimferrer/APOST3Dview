@@ -1,0 +1,9 @@
+# H2O-ccpVTZ: the same wavefunction as .wfx/.wfn (orca_2aim) and .fchk (orca2fchk.py), APOST3Dview reader validation
+! B3LYP cc-pVTZ TightSCF
+%pal nprocs 8 end
+%maxcore 2000
+* xyz 0 1
+O     -0.00000000     0.00000000     0.11920860
+H      0.00000000     0.75933700    -0.47683440
+H     -0.00000000    -0.75933700    -0.47683440
+*

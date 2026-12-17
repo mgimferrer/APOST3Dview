@@ -287,9 +287,14 @@ impl App {
                     self.surfaces.generation.range_start.max(self.surfaces.generation.range_end),
                 );
                 let structure = &mut self.structures[active];
+                // The two spins may have different numbers of orbitals (a
+                // .wfx or .wfn holds only the occupied ones).
+                let counts = structure.surfaces.wavefunction.as_ref().map(|w| (w.alpha.num_orbitals(), w.beta.as_ref().map_or(0, |b| b.num_orbitals()))).unwrap_or((0, 0));
                 for mo_number in lo..=hi {
-                    structure.surfaces.selected_alpha_mos.insert(mo_number - 1);
-                    if is_unrestricted {
+                    if mo_number <= counts.0 {
+                        structure.surfaces.selected_alpha_mos.insert(mo_number - 1);
+                    }
+                    if is_unrestricted && mo_number <= counts.1 {
                         structure.surfaces.selected_beta_mos.insert(mo_number - 1);
                     }
                 }
@@ -315,8 +320,9 @@ impl App {
             }
         });
         // A part of the molecule: its share of the densities, w(r) rho(r),
-        // with the real-space atoms of the results file (TFVC, Becke).
-        if matches!(crate::orbitals::density_part_cells(&self.structures[active]), Some(Ok(_))) {
+        // with the real-space atoms of the results file (TFVC, Becke), or
+        // without results TFVC atoms from the density itself.
+        if crate::orbitals::density_parts_offered(&self.structures[active]) {
             let structure = &mut self.structures[active];
             let scheme = crate::orbitals::density_part_scheme(structure);
             let molecule = &structure.molecule;
@@ -350,11 +356,14 @@ impl App {
                     }
                 })
                 .response
-                .on_hover_text(format!(
-                    "The share of the density on a fragment or on the selected atoms, w(r)\u{3c1}(r), with the {scheme} atoms of the APOST-3D results: its volume integral is their electron population"
-                ));
+                .on_hover_text(if structure.apost.results.as_ref().is_some_and(|a| a.results.as_ref().is_ok_and(|r| r.atom_cells().is_some())) {
+                    format!("The share of the density on a fragment or on the selected atoms, w(r)\u{3c1}(r), with the {scheme} atoms of the APOST-3D results: its volume integral is their electron population")
+                } else {
+                    "The share of the density on the selected atoms, w(r)\u{3c1}(r), with TFVC atoms computed from this density as APOST-3D does: its volume integral is their electron population".to_string()
+                });
             });
-            ui.label(RichText::new("For a part: select atoms in the view, or choose a fragment.").small().weak());
+            let hint = if options.len() > 2 || (options.len() == 2 && structure.selected_atoms.is_empty()) { "For a part: select atoms in the view, or choose a fragment." } else { "For a part: select atoms in the view." };
+            ui.label(RichText::new(hint).small().weak());
         }
         // Which density matrix: the occupied orbitals' (mean field) or a
         // correlated one of the file, through its natural orbitals.

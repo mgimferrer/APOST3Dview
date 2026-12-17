@@ -295,6 +295,9 @@ pub fn parse_fchk_wavefunction(path: &Path) -> io::Result<Wavefunction> {
             shells.push(Shell { angular_momentum: 0, is_pure: false, center, primitive_exponents: exponents.clone(), contraction_coefficients: s_coefficients });
             shells.push(Shell { angular_momentum: 1, is_pure: false, center, primitive_exponents: exponents, contraction_coefficients: p_coefficients });
         } else {
+            if raw_type == 4 {
+                return Err(invalid_data("Cartesian g shells aren't supported in .fchk files (pure g shells are)"));
+            }
             shells.push(Shell {
                 angular_momentum: raw_type.unsigned_abs() as u32,
                 is_pure: raw_type < 0,

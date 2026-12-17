@@ -56,6 +56,41 @@ fn component_factor(l: u32, m: u32, n: u32) -> f64 {
     1.0 / (DOUBLE_FACTORIAL[l as usize] * DOUBLE_FACTORIAL[m as usize] * DOUBLE_FACTORIAL[n as usize]).sqrt()
 }
 
+/// The Cartesian components of a shell of angular momentum `l`, as powers
+/// (a, b, c) of x, y and z, in the order the evaluator gives a Cartesian
+/// shell's functions (Gaussian's for d and f).
+pub(crate) fn cartesian_components(l: u32) -> &'static [(u32, u32, u32)] {
+    const S: [(u32, u32, u32); 1] = [(0, 0, 0)];
+    const P: [(u32, u32, u32); 3] = [(1, 0, 0), (0, 1, 0), (0, 0, 1)];
+    const D: [(u32, u32, u32); 6] = [(2, 0, 0), (0, 2, 0), (0, 0, 2), (1, 1, 0), (1, 0, 1), (0, 1, 1)];
+    const F: [(u32, u32, u32); 10] = [(3, 0, 0), (0, 3, 0), (0, 0, 3), (1, 2, 0), (2, 1, 0), (2, 0, 1), (1, 0, 2), (0, 1, 2), (0, 2, 1), (1, 1, 1)];
+    const G: [(u32, u32, u32); 15] = [
+        (4, 0, 0),
+        (0, 4, 0),
+        (0, 0, 4),
+        (3, 1, 0),
+        (3, 0, 1),
+        (1, 3, 0),
+        (0, 3, 1),
+        (1, 0, 3),
+        (0, 1, 3),
+        (2, 2, 0),
+        (2, 0, 2),
+        (0, 2, 2),
+        (2, 1, 1),
+        (1, 2, 1),
+        (1, 1, 2),
+    ];
+    match l {
+        0 => &S,
+        1 => &P,
+        2 => &D,
+        3 => &F,
+        4 => &G,
+        _ => &[],
+    }
+}
+
 /// A primitive is left out where exp(-alpha r^2) < exp(-40) = 4e-18: far
 /// below what a grid stored as f32 can hold next to the orbital's values
 /// near the molecule, even times the r^4 of a g function.
@@ -71,15 +106,12 @@ fn shell_function_count(shell: &crate::wavefunction::Shell) -> Result<usize, Str
         (2, true) => Ok(5),
         (3, false) => Ok(10),
         (3, true) => Ok(7),
-        // Cartesian g deliberately isn't implemented: unlike Cartesian
-        // d/f (common in older Pople-style basis sets), a Cartesian g
-        // shell essentially never shows up in practice — every basis
-        // family that goes as high as g (def2-QZVPP, cc-pVQZ, ...) is
-        // spherical by convention — and there's no real reference cube
-        // available to validate a guessed Gaussian field ordering
-        // against, unlike every other case here. Fails loudly rather than
-        // risk an unverifiable-right-now guess.
-        (4, false) => Err("Cartesian g shells aren't supported (pure/spherical g shells are)".to_string()),
+        // Cartesian g (since 2026-12-17): the primitives of `.wfx`/`.wfn`
+        // files, in the order of `cartesian_components`, checked against
+        // the same orbitals from `.fchk` files (validation/wfx/). The
+        // `.fchk` and `.molden` readers still refuse Cartesian g shells:
+        // those files' own component order for them is unchecked.
+        (4, false) => Ok(15),
         (4, true) => Ok(9),
         (l, _) => Err(format!("angular momentum {l} (h and above) isn't supported")),
     }
@@ -250,7 +282,12 @@ fn evaluate_shell(shell: &crate::wavefunction::Shell, d: DVec3, cr: impl Fn(u32,
                 out.push(sqrt10 / 4.0 * xxx - 3.0 * 2f64.sqrt() / 4.0 * xyy); // F+3
                 out.push(3.0 * 2f64.sqrt() / 4.0 * xxy - sqrt10 / 4.0 * yyy); // F-3
             }
-            (4, false) => unreachable!("rejected by shell_function_count"),
+            (4, false) => {
+                // Cartesian g, in the order of `cartesian_components(4)`.
+                for &(a, b, c) in cartesian_components(4) {
+                    out.push(cr(a, b, c) * d.x.powi(a as i32) * d.y.powi(b as i32) * d.z.powi(c as i32));
+                }
+            }
             (4, true) => {
                 // Pure g, Gaussian's order: G0, G+1, G-1, G+2, G-2, G+3,
                 // G-3, G+4, G-4 (the same 0,+1,-1,...,+L,-L pattern
@@ -433,6 +470,39 @@ fn density_grid(
     Ok(grid_in_angstrom(min, dims, spacing_bohr, lines.concat()))
 }
 
+/// The density at arbitrary points (bohr), given in batches (e.g. the
+/// points along each atom pair), the batches in parallel, each with one
+/// matrix product: rho = sum over the channels' orbitals of w_i |phi_i|^2,
+/// as `generate_density_grid`.
+pub fn density_at_points(basis: &BasisSet, terms: &[(&MolecularOrbitals, Vec<f64>)], batches: &[Vec<DVec3>]) -> Result<Vec<Vec<f64>>, String> {
+    use rayon::prelude::*;
+    let orbitals: Vec<(&[f64], f64)> = terms
+        .iter()
+        .flat_map(|(mo, weights)| weights.iter().enumerate().filter(|(_, w)| w.abs() > 1e-12).map(move |(i, &w)| (mo.coefficients_for(i), w)))
+        .collect();
+    if orbitals.is_empty() {
+        return Err("no occupied orbitals".to_string());
+    }
+    let prepared = PreparedBasis::new(basis)?;
+    let coefficients = coefficient_matrix(&prepared, orbitals.iter().map(|(c, _)| *c))?;
+    let weights: Vec<f64> = orbitals.iter().map(|(_, w)| *w).collect();
+    Ok(batches
+        .par_iter()
+        .map_init(Vec::new, |scratch, points| {
+            let mut basis_values = Mat::<f64>::zeros(prepared.count, points.len());
+            for (k, &p) in points.iter().enumerate() {
+                prepared.evaluate(p, scratch);
+                for (b, &value) in scratch.iter().enumerate() {
+                    basis_values[(b, k)] = value;
+                }
+            }
+            let mut values = Mat::<f64>::zeros(points.len(), coefficients.ncols());
+            matmul(values.as_mut(), Accum::Replace, basis_values.transpose(), coefficients.as_ref(), 1.0, Par::Seq);
+            (0..points.len()).map(|p| weights.iter().enumerate().map(|(k, w)| w * values[(p, k)] * values[(p, k)]).sum()).collect()
+        })
+        .collect())
+}
+
 pub fn generate_mo_grids(basis: &BasisSet, requests: &[(&MolecularOrbitals, usize)], spacing_bohr: f64, padding_bohr: f64) -> Result<Vec<crate::cube::ScalarGrid>, String> {
     mo_grids(basis, requests, None, spacing_bohr, padding_bohr)
 }
@@ -604,16 +674,23 @@ mod tests {
     }
 
     #[test]
-    fn cartesian_g_shell_returns_an_error_not_a_wrong_answer() {
-        // Pure g is implemented; Cartesian g deliberately isn't (see the
-        // module comment) — should still fail loudly rather than
-        // silently evaluate wrong.
+    fn cartesian_g_components_are_their_normalized_primitives() {
+        // Cartesian g (for `.wfx`/`.wfn` primitives): each component, in
+        // the order of `cartesian_components(4)`, is the normalized
+        // primitive N x^a y^b z^c exp(-alpha r^2).
         use crate::wavefunction::{BasisSet, Shell};
+        let alpha = 0.8;
         let basis = BasisSet {
-            shells: vec![Shell { angular_momentum: 4, is_pure: false, center: DVec3::ZERO, primitive_exponents: vec![1.0], contraction_coefficients: vec![1.0] }],
+            shells: vec![Shell { angular_momentum: 4, is_pure: false, center: DVec3::ZERO, primitive_exponents: vec![alpha], contraction_coefficients: vec![1.0] }],
         };
-        let mut scratch = Vec::new();
-        assert!(evaluate_basis_functions(&basis, DVec3::ZERO, &mut scratch).is_err());
+        let p = DVec3::new(0.3, -0.7, 0.45);
+        let mut values = Vec::new();
+        evaluate_basis_functions(&basis, p, &mut values).unwrap();
+        assert_eq!(values.len(), 15);
+        for (&(a, b, c), value) in cartesian_components(4).iter().zip(values) {
+            let expected = primitive_normalization(alpha, a, b, c) * p.x.powi(a as i32) * p.y.powi(b as i32) * p.z.powi(c as i32) * (-alpha * p.length_squared()).exp();
+            assert!((value - expected).abs() < 1e-14 * expected.abs().max(1e-12), "({a},{b},{c}): {value} vs {expected}");
+        }
     }
 
     #[test]

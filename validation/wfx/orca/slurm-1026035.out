@@ -1,0 +1,23 @@
+ORCA job BiCl3-def2TZVPP on tc-node04.uni-pc.gwdg.de, 8 process(es), started Thu Dec 17 16:55:49 CET 2026
+ORCA terminated normally
+Finished Thu Dec 17 16:56:08 CET 2026
+--- orca_2aim help
+Usage: orca_2aim BaseName [option]
+Options:
+-useall       Use all molecular orbitals (NO AIM standard)
+-makenatorbs  Generate natural orbitals on the fly for the IROOT chosen (AIQU)
+orca_2aim exit 0
+orca2fchk exit 0
+-rw-r--r-- 1 mgimferrer service     292 Dec 17 16:56 BiCl3-def2TZVPP.2aim.log
+-rw-r--r-- 1 mgimferrer service    3674 Dec 17 16:56 BiCl3-def2TZVPP.bibtex
+-rw-r--r-- 1 mgimferrer service  495616 Dec 17 16:56 BiCl3-def2TZVPP.densities
+-rw-r--r-- 1 mgimferrer service    1838 Dec 17 16:56 BiCl3-def2TZVPP.densitiesinfo
+-rw-r--r-- 1 mgimferrer service 1021170 Dec 17 16:56 BiCl3-def2TZVPP.fchk
+-rw-r--r-- 1 mgimferrer service 1315296 Dec 17 16:56 BiCl3-def2TZVPP.gbw
+-rw-r--r-- 1 mgimferrer service     386 Dec 17 16:55 BiCl3-def2TZVPP.inp
+-rw-r--r-- 1 mgimferrer service     474 Dec 17 16:56 BiCl3-def2TZVPP.orca2fchk.log
+-rw-r--r-- 1 mgimferrer service   58266 Dec 17 16:56 BiCl3-def2TZVPP.out
+-rw-r--r-- 1 mgimferrer service   11161 Dec 17 16:56 BiCl3-def2TZVPP.property.txt
+-rw-r--r-- 1 mgimferrer service    1186 Dec 17 16:55 BiCl3-def2TZVPP.sh
+-rw-r--r-- 1 mgimferrer service  197990 Dec 17 16:56 BiCl3-def2TZVPP.wfn
+-rw-r--r-- 1 mgimferrer service  213049 Dec 17 16:56 BiCl3-def2TZVPP.wfx

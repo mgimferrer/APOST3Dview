@@ -19,6 +19,7 @@ was found.
 | [`qchem/`](qchem/) | Q-Chem 6.3 | `.fchk` | pure d/f/g, Cartesian d, an unrestricted triplet |
 | [`orca/`](orca/) | ORCA 6.1.1 | `.molden` | s-p-d, f, g, an unrestricted triplet, an ECP, CASSCF natural orbitals and density |
 | [`orca/orca2fchk/`](orca/orca2fchk/) | ORCA 6.1.1, converted by APOST-3D's orca2fchk.py | `.fchk` | the same calculations as `orca/`, by the route ORCA users take to APOST-3D |
+| [`wfx/`](wfx/) | Gaussian 16, ORCA 6.1.1, APOST-3D 5.0.2 | `.wfx`, `.wfn` | the same calculations as `.fchk`: orbitals and densities equal at every grid point (s to g, ECP, open shell, MP2 and CASSCF natural orbitals); TFVC atoms from the density equal APOST-3D's |
 | [`symmetry/`](symmetry/) | pymatgen 2024.8.9 | `.xyz` | point groups of 29 structures (C1 to Ih, C∞v, D∞h), ideal and from real calculations, at two tolerances |
 | [`apost3d/`](apost3d/) | APOST-3D 5 | `.apost.json` | the atomic weights (TFVC, Becke-rho) rebuilt from the results file, at reference points; EFOs from the unweighted file against APOST-3D's cube files |
 

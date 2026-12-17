@@ -153,12 +153,15 @@ impl App {
                     None => problems.push(format!("{} was not found", file_name(file))),
                 },
                 SurfaceOrigin::Density { spin_density, grid_spacing_bohr, box_padding_bohr, density_matrix, part_atoms, part_name } => {
+                    if part_atoms.is_some() {
+                        crate::orbitals::ensure_density_atoms(&mut self.structures[index], density_matrix.as_deref());
+                    }
                     let structure = &self.structures[index];
                     let part = part_atoms.as_ref().map(|atoms| crate::isosurfaces::DensityPart {
                         atoms: atoms.iter().map(|a| a.saturating_sub(1)).collect(),
                         name: part_name.clone().unwrap_or_default(),
                     });
-                    let cells = part.as_ref().map(|_| crate::orbitals::density_part_cells(structure));
+                    let cells = part.as_ref().map(|_| crate::orbitals::density_part_cells(structure, density_matrix.as_deref()));
                     let scheme = crate::orbitals::density_part_scheme(structure);
                     let natural = density_matrix.as_ref().map(|kind| structure.surfaces.densities.as_ref().and_then(|d| d.natural.iter().find(|n| &n.kind == kind)).ok_or(kind));
                     let generated = match (&structure.surfaces.wavefunction, natural) {

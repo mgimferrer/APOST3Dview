@@ -1,0 +1,15 @@
+# H2O-CAS44-def2SVP: the same wavefunction as .wfx/.wfn (orca_2aim) and .fchk (orca2fchk.py), APOST3Dview reader validation
+! RHF def2-SVP TightSCF
+%pal nprocs 8 end
+%maxcore 2000
+%casscf
+  nel 4
+  norb 4
+  PrintWF det
+  ci TPrintWF 1e-14 end
+end
+* xyz 0 1
+O     -0.00000000     0.00000000     0.11920860
+H      0.00000000     0.75933700    -0.47683440
+H     -0.00000000    -0.75933700    -0.47683440
+*

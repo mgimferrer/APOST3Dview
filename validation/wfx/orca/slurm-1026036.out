@@ -1,0 +1,25 @@
+ORCA job H2O-CAS44-def2SVP on tc-node06.uni-pc.gwdg.de, 8 process(es), started Thu Dec 17 16:55:48 CET 2026
+ORCA terminated normally
+Finished Thu Dec 17 16:55:57 CET 2026
+--- orca_2aim help
+Usage: orca_2aim BaseName [option]
+Options:
+-useall       Use all molecular orbitals (NO AIM standard)
+-makenatorbs  Generate natural orbitals on the fly for the IROOT chosen (AIQU)
+orca_2aim exit 0
+orca2fchk exit 0
+-rw-r--r--. 1 mgimferrer service    205 Dec 17 16:55 H2O-CAS44-def2SVP.2aim.log
+-rw-r--r--. 1 mgimferrer service   2507 Dec 17 16:55 H2O-CAS44-def2SVP.bibtex
+-rw-r--r--. 1 mgimferrer service   4608 Dec 17 16:55 H2O-CAS44-def2SVP.densities
+-rw-r--r--. 1 mgimferrer service   1177 Dec 17 16:55 H2O-CAS44-def2SVP.densitiesinfo
+-rw-r--r--. 1 mgimferrer service    337 Dec 17 16:55 H2O-CAS44-def2SVP.dm1
+-rw-r--r--. 1 mgimferrer service   4018 Dec 17 16:55 H2O-CAS44-def2SVP.dm2
+-rw-r--r--. 1 mgimferrer service  24565 Dec 17 16:55 H2O-CAS44-def2SVP.fchk
+-rw-r--r--. 1 mgimferrer service 994612 Dec 17 16:55 H2O-CAS44-def2SVP.gbw
+-rw-r--r--. 1 mgimferrer service    403 Dec 17 16:55 H2O-CAS44-def2SVP.inp
+-rw-r--r--. 1 mgimferrer service    234 Dec 17 16:55 H2O-CAS44-def2SVP.orca2fchk.log
+-rw-r--r--. 1 mgimferrer service  68291 Dec 17 16:55 H2O-CAS44-def2SVP.out
+-rw-r--r--. 1 mgimferrer service   9743 Dec 17 16:55 H2O-CAS44-def2SVP.property.txt
+-rw-r--r--. 1 mgimferrer service   1208 Dec 17 16:55 H2O-CAS44-def2SVP.sh
+-rw-r--r--. 1 mgimferrer service   4956 Dec 17 16:55 H2O-CAS44-def2SVP.wfn
+-rw-r--r--. 1 mgimferrer service   6948 Dec 17 16:55 H2O-CAS44-def2SVP.wfx

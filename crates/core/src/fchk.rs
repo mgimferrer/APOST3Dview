@@ -67,6 +67,9 @@ pub struct FchkSummary {
     /// `wavefunction.energy_au` (not "Total Energy", which holds the MP2
     /// energy in an MP2 file). Absent from Q-Chem files.
     pub scf_energy: Option<f64>,
+    /// The nuclei's charges ("Nuclear charges"): less than the atomic
+    /// number for an atom with a pseudopotential.
+    pub nuclear_charges: Option<Vec<f64>>,
 }
 
 /// Reads `FchkSummary` from a `.fchk`. Gaussian writes all four fields
@@ -81,6 +84,7 @@ pub fn parse_fchk_summary(path: &Path) -> io::Result<FchkSummary> {
     let mut coordinates: Option<Vec<f64>> = None;
     let mut n_basis_functions = None;
     let mut scf_energy = None;
+    let mut nuclear_charges: Option<Vec<f64>> = None;
 
     while let Some(line) = lines.next() {
         let line = line?;
@@ -101,6 +105,7 @@ pub fn parse_fchk_summary(path: &Path) -> io::Result<FchkSummary> {
                 let tokens = read_array_tokens(&mut lines, count)?;
                 match header.label.as_str() {
                     "Atomic numbers" => atomic_numbers = Some(tokens.iter().map(|t| t.parse().unwrap_or(0)).collect()),
+                    "Nuclear charges" => nuclear_charges = Some(tokens.iter().map(|t| crate::parse_fortran(t).unwrap_or(0.0)).collect()),
                     // The first block: Q-Chem repeats it (frequency jobs).
                     "Current cartesian coordinates" if coordinates.is_none() => coordinates = Some(tokens.iter().map(|t| crate::parse_fortran(t).unwrap_or(0.0)).collect()),
                     _ => {}
@@ -119,5 +124,5 @@ pub fn parse_fchk_summary(path: &Path) -> io::Result<FchkSummary> {
     }
     let coordinates_bohr = coordinates.as_chunks::<3>().0.to_vec();
 
-    Ok(FchkSummary { atomic_numbers, coordinates_bohr, n_basis_functions, scf_energy })
+    Ok(FchkSummary { atomic_numbers, coordinates_bohr, n_basis_functions, scf_energy, nuclear_charges })
 }
