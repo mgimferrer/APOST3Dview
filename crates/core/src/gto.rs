@@ -52,7 +52,7 @@ const DOUBLE_FACTORIAL: [f64; 5] = [1.0, 1.0, 3.0, 15.0, 105.0];
 /// (l, m, n) split — not a single "canonical" one reused across the whole
 /// shell — which is what gets the relative scaling between e.g. a d
 /// shell's xx and xy components right.
-fn component_factor(l: u32, m: u32, n: u32) -> f64 {
+pub(crate) fn component_factor(l: u32, m: u32, n: u32) -> f64 {
     1.0 / (DOUBLE_FACTORIAL[l as usize] * DOUBLE_FACTORIAL[m as usize] * DOUBLE_FACTORIAL[n as usize]).sqrt()
 }
 
@@ -98,7 +98,7 @@ const SCREENING_EXPONENT: f64 = 40.0;
 
 /// How many functions a shell has (Cartesian d 6, pure d 5, ...), or why
 /// it isn't supported.
-fn shell_function_count(shell: &crate::wavefunction::Shell) -> Result<usize, String> {
+pub(crate) fn shell_function_count(shell: &crate::wavefunction::Shell) -> Result<usize, String> {
     match (shell.angular_momentum, shell.is_pure) {
         (0, _) => Ok(1),
         (1, _) => Ok(3),
@@ -189,7 +189,7 @@ pub fn evaluate_basis_functions(basis: &BasisSet, point: DVec3, out: &mut Vec<f6
 /// Appends one shell's function values, given the vector `d` from its
 /// center and `cr(l, m, n)`, the contracted radial part of Cartesian
 /// component (l, m, n).
-fn evaluate_shell(shell: &crate::wavefunction::Shell, d: DVec3, cr: impl Fn(u32, u32, u32) -> f64, out: &mut Vec<f64>) {
+pub(crate) fn evaluate_shell(shell: &crate::wavefunction::Shell, d: DVec3, cr: impl Fn(u32, u32, u32) -> f64, out: &mut Vec<f64>) {
     {
         match (shell.angular_momentum, shell.is_pure) {
             (0, _) => {
