@@ -44,6 +44,7 @@ Below the generation part, the **Surfaces** window lists every surface of the st
 
 - Click a name to show that surface alone and edit it.
 - Tick the boxes to show several together, for example the HOMO and the LUMO, or an orbital inside the total density. **Show all** and **Hide all** do it for every surface.
+- The arrows move a surface up or down the list. **Sorted** puts the list in order and keeps it so as surfaces are added: densities first, then the orbitals by number (MO 9 before MO 10), the orbitals of each analysis, and cube files. Moving a surface by hand switches **Sorted** off, so an order you made is never changed for you.
 - **×** removes a surface.
 
 The settings of the surface selected, under its name:

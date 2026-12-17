@@ -20,6 +20,9 @@ enum ListAction {
     Toggle(usize),
     Remove(usize),
     ShowAll(bool),
+    /// Moves a surface up (`true`) or down by one, by hand.
+    Move(usize, bool),
+    Sorted(bool),
 }
 
 impl App {
@@ -433,7 +436,16 @@ impl App {
             if ui.small_button("Hide all").clicked() {
                 action = Some(ListAction::ShowAll(false));
             }
+            let mut sorted = structure.surfaces.sorted;
+            if ui
+                .checkbox(&mut sorted, "Sorted")
+                .on_hover_text("Keep the list in order as surfaces are added: densities, then orbitals by number, the orbitals of each analysis, cube files. Moving a surface by hand switches it off")
+                .changed()
+            {
+                action = Some(ListAction::Sorted(sorted));
+            }
         });
+        let count = structure.surfaces.list.len();
         egui::ScrollArea::vertical().id_salt("surface_list").max_height(200.0).show(ui, |ui| {
             for (index, surface) in structure.surfaces.list.iter().enumerate() {
                 ui.horizontal(|ui| {
@@ -466,6 +478,12 @@ impl App {
                         action = Some(ListAction::ShowAlone(index));
                     }
                     ui.label(RichText::new(surface.isovalue_text()).small().weak()).on_hover_text("Isovalue");
+                    if ui.add_enabled(index > 0, egui::Button::new("\u{2b06}").small()).on_hover_text("Move up").clicked() {
+                        action = Some(ListAction::Move(index, true));
+                    }
+                    if ui.add_enabled(index + 1 < count, egui::Button::new("\u{2b07}").small()).on_hover_text("Move down").clicked() {
+                        action = Some(ListAction::Move(index, false));
+                    }
                     if ui.small_button("\u{d7}").on_hover_text("Remove this surface").clicked() {
                         action = Some(ListAction::Remove(index));
                     }
@@ -491,6 +509,23 @@ impl App {
                     };
                 }
                 ListAction::ShowAll(visible) => structure.surfaces.list.iter_mut().for_each(|s| s.visible = visible),
+                ListAction::Move(index, up) => {
+                    let other = if up { index - 1 } else { index + 1 };
+                    structure.surfaces.list.swap(index, other);
+                    structure.surfaces.selected = match structure.surfaces.selected {
+                        Some(s) if s == index => Some(other),
+                        Some(s) if s == other => Some(index),
+                        keep => keep,
+                    };
+                    // A hand-made order is never overwritten.
+                    structure.surfaces.sorted = false;
+                }
+                ListAction::Sorted(sorted) => {
+                    structure.surfaces.sorted = sorted;
+                    if sorted {
+                        crate::isosurfaces::sort_surfaces(&mut structure.surfaces);
+                    }
+                }
             }
             self.rebuild_isosurface();
         }

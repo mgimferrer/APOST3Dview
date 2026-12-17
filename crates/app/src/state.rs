@@ -132,6 +132,10 @@ pub(crate) struct StructureSurfaces {
     pub(crate) list: Vec<Surface>,
     /// The surface the Surfaces window's settings edit.
     pub(crate) selected: Option<usize>,
+    /// The list kept in order as surfaces are added (the Sorted checkbox):
+    /// densities, then orbitals, analysis orbitals by set, cube files, each
+    /// by spin and number. Moving a surface by hand switches it off.
+    pub(crate) sorted: bool,
     /// `Some` only for structures opened from a `.fchk` or `.molden` — the
     /// basis set + MO coefficients, parsed once up front so any MO can be
     /// evaluated on demand without re-parsing the file.

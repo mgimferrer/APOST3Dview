@@ -413,7 +413,7 @@ impl App {
     /// drawn.
     pub(crate) fn add_surfaces(&mut self, structure_index: usize, new_surfaces: Vec<Surface>, show: bool) {
         let Some(structure) = self.structures.get_mut(structure_index) else { return };
-        let mut first = None;
+        let mut first: Option<usize> = None;
         for mut surface in new_surfaces {
             let index = match structure.surfaces.list.iter().position(|s| s.label == surface.label) {
                 Some(index) => {
@@ -427,6 +427,11 @@ impl App {
                 }
             };
             first.get_or_insert(index);
+        }
+        if structure.surfaces.sorted {
+            let first_label = first.map(|i| structure.surfaces.list[i].label.clone());
+            sort_surfaces(&mut structure.surfaces);
+            first = first_label.and_then(|label| structure.surfaces.list.iter().position(|s| s.label == label));
         }
         if let Some(index) = first.filter(|_| show) {
             structure.show_surface_alone(index);
@@ -567,5 +572,64 @@ mod tests {
         for pair in OrbitalColors::ALL {
             assert_eq!(density_settings(false, pair).positive_color, Color32::from_rgb(120, 160, 210));
         }
+    }
+}
+
+/// Where a surface goes in a sorted list: densities first (total before
+/// spin), then the wavefunction's orbitals, the analysis orbitals set by
+/// set, and cube files, each by spin and orbital number, then by name with
+/// numbers in their order ("MO 9" before "MO 10").
+fn sort_key(surface: &Surface) -> (u8, String, bool, usize, Vec<NamePart>) {
+    let name = natural_parts(&surface.label);
+    match &surface.source {
+        SurfaceSource::Density { spin, natural, .. } => (0, natural.clone().unwrap_or_default(), *spin, 0, name),
+        SurfaceSource::Orbital { choice, set: None, .. } => (1, String::new(), choice.beta, choice.mo_index, name),
+        SurfaceSource::Orbital { choice, set: Some(set), .. } => (2, set.clone(), choice.beta, choice.mo_index, name),
+        SurfaceSource::Cube(_) => (3, String::new(), false, 0, name),
+    }
+}
+
+/// A name split into text and numbers, so numbers compare as numbers.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum NamePart {
+    Number(u64),
+    Text(String),
+}
+
+fn natural_parts(name: &str) -> Vec<NamePart> {
+    let mut parts = Vec::new();
+    let mut chars = name.chars().peekable();
+    while let Some(&c) = chars.peek() {
+        let digits = c.is_ascii_digit();
+        let mut piece = String::new();
+        while let Some(&c) = chars.peek() {
+            if c.is_ascii_digit() != digits {
+                break;
+            }
+            piece.push(c);
+            chars.next();
+        }
+        parts.push(if digits { NamePart::Number(piece.parse().unwrap_or(u64::MAX)) } else { NamePart::Text(piece.to_lowercase()) });
+    }
+    parts
+}
+
+/// Sorts a structure's surfaces (`sort_key`), keeping the selected one
+/// selected.
+pub(crate) fn sort_surfaces(surfaces: &mut crate::state::StructureSurfaces) {
+    let selected = surfaces.selected.and_then(|i| surfaces.list.get(i)).map(|s| s.label.clone());
+    surfaces.list.sort_by_cached_key(sort_key);
+    surfaces.selected = selected.and_then(|label| surfaces.list.iter().position(|s| s.label == label));
+}
+
+#[cfg(test)]
+mod sort_tests {
+    use super::natural_parts;
+
+    #[test]
+    fn numbers_in_names_sort_as_numbers() {
+        let mut names = vec!["MO 10", "MO 9", "HOMO", "EFO 2 \u{3b1}", "MO 11"];
+        names.sort_by_key(|n| natural_parts(n));
+        assert_eq!(names, vec!["EFO 2 \u{3b1}", "HOMO", "MO 9", "MO 10", "MO 11"]);
     }
 }
