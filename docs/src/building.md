@@ -2,7 +2,7 @@
 
 The **Build** window builds and changes a geometry: add atoms, groups, ligands and molecules, set a distance, an angle or a dihedral, turn a group about a bond, move atoms, delete atoms, change an element. Edits never touch a file or the structure opened from it. The first edit makes a copy, and every edit can be undone.
 
-**Build** is in the toolbar once **Building and editing molecules** is ticked. APOST-3Dview asks at the first start, and **Features...** in the About window changes it later.
+**Build** is in the toolbar once **Building and editing molecules** is ticked. APOST-3Dview asks at the first start, and **Settings...** in the About window changes it later.
 
 ![Ethane turned to eclipsed in the Build window: the copy under the original, the blue frame and status bar of the Build mode](images/build-window.png)
 

@@ -6,7 +6,7 @@ The example `examples/reaction-path/reaction-path.xyz` is a path of 22 frames: e
 
 ![The reaction path halfway, with the N-C distance measured, the Frames window and the player at the bottom](images/frames-window.png)
 
-Frames are a feature of their own: the **Frames** window (in the toolbar) and the player along the bottom. They are on unless **Reaction paths and trajectories** is unticked in the Features window (asked at the first start, and **Features...** in the About window later). Switched off, a file with several geometries opens at the first one, and the Molecule window says how many the file has; **Play them** there switches frames on and opens the file again with its frames. A session that plays frames switches them on when it opens.
+Frames are a feature of their own: the **Frames** window (in the toolbar) and the player along the bottom. They are on unless **Reaction paths and trajectories** is unticked in the Features window (asked at the first start, and **Settings...** in the About window later). Switched off, a file with several geometries opens at the first one, and the Molecule window says how many the file has; **Play them** there switches frames on and opens the file again with its frames. A session that plays frames switches them on when it opens.
 
 The Frames window opens with such a file. It says how many frames there are, and holds how they are lined up, how they play and the views kept along the way. The bar at the bottom is only the player: **Frames...** in it opens or closes the window.
 

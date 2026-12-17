@@ -59,7 +59,7 @@ impl App {
                     ui.add_space(8.0);
                     ui.separator();
                     ui.add_space(8.0);
-                    if ui.button("Features...").on_hover_text("Choose which tools are shown (building molecules)").clicked() {
+                    if ui.button("Settings...").on_hover_text("Which tools are shown (building molecules, reaction paths), and how dragging turns the view").clicked() {
                         self.open_features();
                     }
                     ui.add_space(4.0);

@@ -36,7 +36,7 @@ impl App {
                         ui.label(egui::RichText::new(format!("The file has {n} geometries; the first is shown.")).weak());
                         if ui
                             .button("Play them")
-                            .on_hover_text("Turns on Reaction paths and trajectories (About > Features...) and opens the file again with its frames")
+                            .on_hover_text("Turns on Reaction paths and trajectories (About > Settings...) and opens the file again with its frames")
                             .clicked()
                         {
                             play_frames = true;

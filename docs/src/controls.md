@@ -4,7 +4,7 @@
 
 | To | Do |
 |---|---|
-| Rotate | Drag (either mouse button, or the trackpad) |
+| Rotate | Drag (either mouse button, or the trackpad). To turn the other way, **Settings...** in the About window: **Inverted left and right**, **Inverted up and down** |
 | Pan | <kbd>Shift</kbd>+drag |
 | Zoom | Scroll over the molecule, or pinch on a trackpad (scrolling over a window only scrolls the window) |
 | Rotate with the keyboard | Arrow keys; two at once for a diagonal |
@@ -13,7 +13,7 @@
 | Select many atoms | <kbd>Alt</kbd>+drag a box around them (<kbd>Option</kbd>+drag on a Mac) |
 | Clear the selection | <kbd>Esc</kbd> |
 | See pair values from another atom or fragment | Click it, while a pair quantity is shown |
-| Move a measurement's label | Drag it |
+| Move a measurement's label, or a chosen pair's value | Drag it |
 | Previous or next frame (a structure with [frames](frames.md)) | <kbd>,</kbd> or <kbd>.</kbd> |
 
 The arrow keys, <kbd>Space</kbd>, <kbd>,</kbd> and <kbd>.</kbd> do nothing while you are typing in a text field.

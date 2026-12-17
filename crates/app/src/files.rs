@@ -301,7 +301,7 @@ impl App {
             // how to play them.
             let mut structure = single(&file.frames[0], label.clone());
             structure.unplayed_frames = Some(file.frames.len());
-            self.show_status(format!("{label}: {} geometries, the first shown (Reaction paths and trajectories is off in About > Features...)", file.frames.len()));
+            self.show_status(format!("{label}: {} geometries, the first shown (Reaction paths and trajectories is off in About > Settings...)", file.frames.len()));
             return Some(self.push_structure(structure));
         }
         let bonds = path_frames.path_bonds();

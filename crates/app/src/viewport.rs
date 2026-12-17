@@ -119,7 +119,9 @@ impl App {
             if ui.input(|i| i.modifiers.shift) {
                 self.camera.pan(-drag_delta.x * 0.01, drag_delta.y * 0.01);
             } else {
-                self.camera.orbit(-drag_delta.x * 0.005, -drag_delta.y * 0.005);
+                // Settings > Mouse: some people expect the other way round.
+                let sign = |inverted: bool| if inverted { -1.0 } else { 1.0 };
+                self.camera.orbit(-drag_delta.x * 0.005 * sign(self.features.invert_horizontal), -drag_delta.y * 0.005 * sign(self.features.invert_vertical));
             }
         }
         // Scrolling and pinching zoom only with the pointer over the
