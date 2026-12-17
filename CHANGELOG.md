@@ -21,6 +21,7 @@ What changed in each version of APOST-3Dview, for its users. The newest version 
 - **Frames are a feature of their own**: a Frames window in the toolbar holds how the frames are lined up, how they play (speed, smoothness, loop, pauses) and the views kept along the way, and opens with a multi-frame file; the bar at the bottom is now only the player (and the energy profile). Reaction paths and trajectories can be switched off in About > Features... (on by default): a multi-frame file then opens at its first geometry, and the Molecule window offers to play them.
 
 ### Fixed
+- **Save as .xyz...** in the Coordinates window is offered for every structure (it was only for .fchk files: .molden, cube and results files, built copies and frames of a path had none), with a save dialog instead of writing next to the file, which could overwrite an existing .xyz.
 - Library: tacn, cyclam and cyclen had no N-H hydrogens (they bound as amides), dmgH was the neutral dmgH2, and "triphos" was named as the tripodal ligand but is the linear PhP(CH2CH2PPh2)2 (now named so). Found by the new drawings.
 - Joining two atoms now gives up the hydrogens facing each other (it gave up those pointing at you, so the new bond pointed at the viewer and was hard to click), and the new bond is selected afterwards, so 1, 2 or 3 sets its order at once, hydrogens included. The same after Bond (B).
 - Clean with Ideal metals pulled the trans bonds of a square planar metal to the tetrahedral angle; four-coordinate metals with two bonds near trans are now kept square planar.

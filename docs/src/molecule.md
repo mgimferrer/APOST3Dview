@@ -73,7 +73,7 @@ Each measurement is drawn as a dashed line with its value beside the bond, or in
 
 ## Coordinates
 
-**Coordinates...** in the **Molecule** window opens the Cartesian coordinates of the structure, in Ångstrom or Bohr, as a table of atomic numbers (**Standard**) or element symbols (**Symbol XYZ**). **Copy** puts them on the clipboard. For a `.fchk`, **Save coordinates as CH3F-GEOS.xyz** writes them as an `.xyz` file next to it.
+**Coordinates...** in the **Molecule** window opens the Cartesian coordinates of the structure, in Ångstrom or Bohr, as a table of atomic numbers (**Standard**) or element symbols (**Symbol XYZ**). **Copy** puts them on the clipboard. **Save as .xyz...** writes them as an `.xyz` file, in Ångstrom, for any structure: from a `.fchk`, a `.molden` or a cube file, a results file, a built copy, or the frame shown of a path. The save dialog opens in the file's folder with its name.
 
 ## Several structures
 
