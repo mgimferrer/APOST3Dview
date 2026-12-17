@@ -588,6 +588,7 @@ impl ViewportResources {
                 wgpu::VertexAttribute { offset: 60, shader_location: 6, format: wgpu::VertexFormat::Float32 },
                 wgpu::VertexAttribute { offset: 64, shader_location: 7, format: wgpu::VertexFormat::Float32x3 },
                 wgpu::VertexAttribute { offset: 76, shader_location: 8, format: wgpu::VertexFormat::Float32 },
+                wgpu::VertexAttribute { offset: 12, shader_location: 9, format: wgpu::VertexFormat::Float32 },
             ],
         };
         let glyph_buffers = [Some(glyph_instance_layout)];

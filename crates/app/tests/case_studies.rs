@@ -1326,3 +1326,74 @@ fn toc_ferrocene_values() {
         }
     }
 }
+
+
+/// Generates the total or spin density of the whole molecule and then of
+/// each fragment named in `parts` ("1 Fe", "7 NO": the Part: menu's names),
+/// one surface each.
+fn generate_density_parts(harness: &mut egui_kittest::Harness<'static, apost3dview::App>, spin: bool, parts: &[&str]) {
+    use egui::accesskit::Role;
+    open_window(harness, "Surfaces");
+    click(harness, "Clear");
+    let tick = if spin { "Spin density" } else { "Total density" };
+    let tick_box = |h: &egui_kittest::Harness<'static, apost3dview::App>| h.get_all(By::new().label(tick).role(Role::CheckBox)).next().unwrap().click_accesskit();
+    let names: Vec<&str> = std::iter::once("Whole molecule").chain(parts.iter().copied()).collect();
+    for part in &names {
+        tick_box(harness);
+        harness.run_steps(2);
+        if let Some(combo) = harness.get_all(By::new().role(Role::ComboBox)).find(|n| names.iter().any(|s| format!("{n:?}").contains(&format!("\"{s}\"")))) {
+            combo.click_accesskit();
+        }
+        harness.run_steps(2);
+        harness.get_by_label(part).click_accesskit();
+        harness.run_steps(2);
+        harness.key_press(egui::Key::Escape);
+        harness.run_steps(2);
+        click(harness, "Generate 1 surface(s)");
+        harness.run_steps(3);
+        tick_box(harness);
+        harness.run_steps(2);
+    }
+}
+
+/// Fig. 2 (f-h), added in the revision: the reduced nitroprusside
+/// [Fe(CN)5NO]3- (UwB97X-D/def2-TZVP, the GEOS project's doublet), its spin
+/// density and the shares of Fe and NO in it (TFVC), captioned with their
+/// spin populations; seen as Fig. 2 (b, c). For the SI, the same three
+/// surfaces at three isovalues, for the spin and the total density.
+#[test]
+fn reduced_nitroprusside_densities() {
+    let (Some(dir), Some(out)) = (case_studies(), figures_dir()) else { return };
+    let results = dir.join("reduced-nitroprusside/FeCN5NO-3-wB97xD-u.apost.json");
+    let atoms = Atoms::of(&read_results(&results));
+    // A little more from above than (b, c), so Fe's share is not behind the
+    // cyanides, and closer (no labels to make room for).
+    let view = octahedral_view_at(&atoms, 7, 0.4, 0.55);
+    let figure = |spin: bool, isovalue: f64, captions: [&str; 3], name: &str| {
+        let setup = |harness: &mut egui_kittest::Harness<'static, apost3dview::App>| {
+            generate_density_parts(harness, spin, &["1 Fe", "7 NO"]);
+            open_window(harness, "Export");
+            click(harness, "Panels");
+        };
+        let mut patch = format!("{FIGURE_LOOK}[[structures]]\n");
+        for _ in 0..3 {
+            patch.push_str(&format!("[[structures.surfaces]]\nisovalue = {isovalue}\n"));
+        }
+        patch.push_str(&format!("[figure.settings]\nfixed_layout = true\nrows = 1\ncolumns = 3\n{CAPTION_SIZE}"));
+        for caption in captions {
+            patch.push_str(&format!("[[figure.panels]]\ncaption = \"{caption}\"\n"));
+        }
+        let mut harness = build(vec![results.clone()], setup, &out.join(format!("{name}.a3dview")), &patch, view, 0.72);
+        save_figure(&mut harness, &out, name);
+    };
+    // The spin populations, as APOST-3D reports them (the integrals of the
+    // two shares drawn).
+    let spin = ["Spin density", "Fe share, \u{2212}0.17", "NO share, +1.12"];
+    figure(true, 0.01, spin, "reduced-np-spin");
+    for isovalue in [0.02, 0.01, 0.005] {
+        figure(true, isovalue, ["Whole molecule", "Fe", "NO"], &format!("reduced-np-spin-{isovalue}"));
+    }
+    for isovalue in [0.1, 0.075, 0.05] {
+        figure(false, isovalue, ["Whole molecule", "Fe", "NO"], &format!("reduced-np-total-{isovalue}"));
+    }
+}

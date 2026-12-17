@@ -17,6 +17,7 @@ struct InstanceInput {
     @location(6) edge_bias: f32,
     @location(7) halo_color: vec3<f32>,
     @location(8) halo_width: f32,
+    @location(9) line: f32,
 };
 
 struct VertexOutput {
@@ -26,6 +27,9 @@ struct VertexOutput {
     @location(2) edge_bias: f32,
     @location(3) halo_color: vec3<f32>,
     @location(4) halo_width: f32,
+    // A line (leader): its flag and the distance across it, in world units.
+    @location(5) line: f32,
+    @location(6) across: f32,
 };
 
 // Camera-facing quad, same procedural-corner trick as the atom impostors —
@@ -43,9 +47,18 @@ const UVS: array<vec2<f32>, 6> = array<vec2<f32>, 6>(
 @vertex
 fn vs_main(@builtin(vertex_index) vertex_index: u32, instance: InstanceInput) -> VertexOutput {
     let corner = CORNERS[vertex_index];
-    let world_position = instance.label_anchor
+    var world_position = instance.label_anchor
         + scene.camera_right.xyz * (instance.local_offset.x + corner.x * instance.half_size.x)
         + scene.camera_up.xyz * (instance.local_offset.y + corner.y * instance.half_size.y);
+    if (instance.line > 0.5) {
+        // A line: the quad turned along its direction.
+        let local = corner * instance.half_size;
+        let d = instance.uv_min;
+        let turned = vec2<f32>(local.x * d.x - local.y * d.y, local.x * d.y + local.y * d.x);
+        world_position = instance.label_anchor
+            + scene.camera_right.xyz * (instance.local_offset.x + turned.x)
+            + scene.camera_up.xyz * (instance.local_offset.y + turned.y);
+    }
 
     var out: VertexOutput;
     out.clip_position = scene.view_proj * vec4<f32>(world_position, 1.0);
@@ -54,6 +67,8 @@ fn vs_main(@builtin(vertex_index) vertex_index: u32, instance: InstanceInput) ->
     out.edge_bias = instance.edge_bias;
     out.halo_color = instance.halo_color;
     out.halo_width = instance.halo_width;
+    out.line = instance.line;
+    out.across = corner.y * instance.half_size.y;
     return out;
 }
 
@@ -73,6 +88,14 @@ fn vs_main(@builtin(vertex_index) vertex_index: u32, instance: InstanceInput) ->
 // the all-or-nothing a 2D screen overlay could manage.
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
+    if (in.line > 0.5) {
+        // A solid line: ink within its half width, outline beyond.
+        let d = abs(in.across);
+        let w = max(fwidth(in.across), 0.000001);
+        let ink = clamp((in.edge_bias - d) / w + 0.5, 0.0, 1.0);
+        let outline = clamp((in.edge_bias + in.halo_width - d) / w + 0.5, 0.0, 1.0);
+        return vec4<f32>(mix(in.halo_color, in.color, ink), max(ink, outline));
+    }
     let sdf = textureSample(glyph_texture, glyph_sampler, in.uv).r;
     let aa = max(fwidth(sdf), 0.0001);
     let coverage = smoothstep(in.edge_bias - aa, in.edge_bias + aa, sdf);

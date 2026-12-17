@@ -13,7 +13,7 @@
 | Select many atoms | <kbd>Alt</kbd>+drag a box around them (<kbd>Option</kbd>+drag on a Mac) |
 | Clear the selection | <kbd>Esc</kbd> |
 | See pair values from another atom or fragment | Click it, while a pair quantity is shown |
-| Move a measurement's label, or a chosen pair's value | Drag it |
+| Move a measurement's label, an APOST-3D value beside its atom (its line follows), or a chosen pair's value | Drag it |
 | Previous or next frame (a structure with [frames](frames.md)) | <kbd>,</kbd> or <kbd>.</kbd> |
 
 The arrow keys, <kbd>Space</kbd>, <kbd>,</kbd> and <kbd>.</kbd> do nothing while you are typing in a text field.

@@ -189,9 +189,9 @@ pub(crate) struct DensityPart {
 }
 
 /// How a density is first drawn, chosen from comparison renders (H2O
-/// triplet, BiCl3): total at 0.1 e/bohr^3, light blue, translucent
-/// (`TRANSLUCENT_DENSITY_OPACITY`, so the molecule shows inside; lower
-/// isovalues swallow the molecule); spin at +/-0.01 with both signs (alpha
+/// triplet, BiCl3, a reduced nitroprusside): total at 0.05 e/bohr^3, light
+/// blue, translucent (`TRANSLUCENT_DENSITY_OPACITY`, so the molecule shows
+/// inside); spin at +/-0.01 with both signs (alpha
 /// excess positive, beta excess negative, in the orbital colors `pair`),
 /// opaque. Not the last-used orbital settings, whose isovalues mean nothing
 /// for a density.
@@ -200,8 +200,10 @@ pub(crate) fn density_settings(spin: bool, pair: OrbitalColors) -> SurfaceSettin
     if spin {
         SurfaceSettings { isovalue: 0.01, both_signs: true, ..defaults }
     } else {
+        // 0.05 e/bohr^3 (was 0.1 until 2026-12-17, Martí): shows more of
+        // each atom's cell, for a fragment's or an atom's share too.
         SurfaceSettings {
-            isovalue: 0.1,
+            isovalue: 0.05,
             both_signs: false,
             positive_color: Color32::from_rgb(120, 160, 210),
             opacity: TRANSLUCENT_DENSITY_OPACITY,

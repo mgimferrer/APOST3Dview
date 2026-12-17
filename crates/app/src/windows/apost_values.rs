@@ -182,7 +182,13 @@ impl App {
                     ui.checkbox(&mut view.names, "with names")
                         .on_hover_text("Each value's atom or fragment named above it; for atoms, as the Molecule window's Labels setting names them");
                     ui.checkbox(&mut view.values_beside, "beside them")
-                        .on_hover_text("Each value next to its atom or fragment, clear of atoms, bonds, halos and envelopes, instead of on it");
+                        .on_hover_text("Each value next to its atom or fragment, clear of atoms, bonds, halos and envelopes, instead of on it, joined to it by a thin line. Drag a value to move it; its line follows");
+                    if view.values_beside
+                        && !view.moved_values.is_empty()
+                        && ui.button("Put the values back").on_hover_text("The values you dragged go back to the places the program chose").clicked()
+                    {
+                        view.moved_values.clear();
+                    }
                 }
                 if view.labels {
                     let mut auto = view.decimals.is_none();

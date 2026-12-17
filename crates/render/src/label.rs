@@ -11,7 +11,12 @@ use crate::glyphs::GlyphAtlas;
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
 pub struct GlyphInstance {
     pub label_anchor: [f32; 3],
-    pub _padding0: f32,
+    /// 1.0: not a glyph but a straight line (a leader from a value to its
+    /// atom), drawn solid: `uv_min` is then its direction along the
+    /// camera's (right, up), `half_size` its half length and the half
+    /// width of its quad, `edge_bias` the ink's half width and
+    /// `halo_width` the outline's, both in world units (see `line_instance`).
+    pub line: f32,
     /// This glyph's center, in world units, relative to `label_anchor`
     /// along the camera's (right, up) basis.
     pub local_offset: [f32; 2],
@@ -91,7 +96,7 @@ pub fn layout_label(
         if glyph_w > 0.0 && glyph_h > 0.0 {
             instances.push(GlyphInstance {
                 label_anchor: anchor.to_array(),
-                _padding0: 0.0,
+                line: 0.0,
                 local_offset: [offset_x, offset_y],
                 half_size: [glyph_w * 0.5, glyph_h * 0.5],
                 uv_min: info.uv_min,
@@ -107,4 +112,28 @@ pub fn layout_label(
         cursor_x += info.advance * world_size_per_raster_px;
     }
     instances
+}
+
+/// A straight line from `from` to `to` (world offsets from `anchor` along
+/// the camera's right and up), `half_width` thick each side, with an
+/// outline `halo_width` wide in `halo_color`; `world_per_px` sizes the
+/// edge smoothing. Drawn with the labels (a leader from a value to its
+/// atom).
+#[allow(clippy::too_many_arguments)]
+pub fn line_instance(anchor: Vec3, from: [f32; 2], to: [f32; 2], half_width: f32, color: [f32; 3], halo: Halo, halo_width: f32, world_per_px: f32) -> GlyphInstance {
+    let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
+    let length = (dx * dx + dy * dy).sqrt().max(1e-6);
+    GlyphInstance {
+        label_anchor: anchor.to_array(),
+        line: 1.0,
+        local_offset: [(from[0] + to[0]) * 0.5, (from[1] + to[1]) * 0.5],
+        half_size: [length * 0.5, half_width + halo_width + 1.5 * world_per_px],
+        uv_min: [dx / length, dy / length],
+        uv_max: [0.0, 0.0],
+        color,
+        edge_bias: half_width,
+        halo_color: halo.color,
+        halo_width,
+        on_top: 1.0,
+    }
 }

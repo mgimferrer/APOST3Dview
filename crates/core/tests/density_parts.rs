@@ -43,3 +43,29 @@ fn fragment_densities_integrate_to_apost3d_populations() {
     println!("parts {sum:.4}, whole {whole:.4}");
     assert!((sum - whole).abs() < 1e-3 * whole, "the parts add up to the whole: {sum} vs {whole}");
 }
+
+/// The same for a spin density, on the reduced nitroprusside of the paper
+/// (the case-study folder, local only: skipped without it): the shares of
+/// Fe and NO in the spin density integrate to the fragment spin populations
+/// APOST-3D reports.
+#[test]
+fn fragment_spin_densities_integrate_to_apost3d_spin_populations() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/case-studies/reduced-nitroprusside");
+    let Ok(text) = std::fs::read_to_string(dir.join("FeCN5NO-3-wB97xD-u.apost.json")) else {
+        println!("no case studies here: skipped");
+        return;
+    };
+    let results = parse_apost_results(&text).unwrap();
+    let cells = results.atom_cells().unwrap().unwrap();
+    let wfn = parse_fchk_wavefunction(&dir.join("FeCN5NO-3-wB97xD-u.fchk")).unwrap();
+    let terms = wfn.spin_density_weights().unwrap();
+    let Ok(Quantity::Vector(spins)) = results.quantity(results.entry("populations.fragments.spin").unwrap()) else { panic!("no fragment spins") };
+    for (f, fragment) in results.fragments().iter().enumerate().filter(|(f, _)| [0, 6].contains(f)) {
+        let atoms: Vec<usize> = fragment.atoms.iter().map(|a| a - 1).collect();
+        let part = integral(&generate_density_part_grid(&wfn.basis, &terms, &cells, &atoms, 0.15, 5.0).unwrap());
+        let expected = spins[f].unwrap();
+        println!("fragment {}: grid {part:.4}, APOST-3D {expected:.4}", fragment.id);
+        // Fe -0.1719 against -0.1717, NO +1.1183 against +1.1183.
+        assert!((part - expected).abs() < 2e-3, "fragment {}: {part} vs {expected}", fragment.id);
+    }
+}

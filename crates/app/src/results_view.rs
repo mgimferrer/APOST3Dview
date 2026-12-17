@@ -94,6 +94,18 @@ pub(crate) struct ResultsView {
     /// nothing in a figure may be covered); off: on them, as before.
     #[serde(default = "beside_by_default", skip_serializing_if = "is_true")]
     pub(crate) values_beside: bool,
+    /// Values beside their atoms or fragments that were dragged: where each
+    /// sits, from its atom's (or fragment's) center on screen, in pixels of
+    /// the live view (`moved_value_key` names them). Its line to the atom
+    /// follows it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) moved_values: BTreeMap<String, [f32; 2]>,
+}
+
+/// The key of a dragged value beside its atom or fragment (0-based
+/// `index`): "atom 5", "fragment 2" (1-based, as the windows name them).
+pub(crate) fn moved_value_key(on_fragment: bool, index: usize) -> String {
+    format!("{} {}", if on_fragment { "fragment" } else { "atom" }, index + 1)
 }
 
 fn beside_by_default() -> bool {
@@ -284,6 +296,7 @@ impl ResultsView {
             chosen_atom_pairs: Vec::new(),
             chosen_fragment_pairs: Vec::new(),
             values_beside: true,
+            moved_values: BTreeMap::new(),
         }
     }
 }

@@ -11,7 +11,7 @@
 
 use apost3dview_core::{element_data, measure, MeasurementKind, Molecule};
 use apost3dview_render::{
-    atom_visible_fraction, glyph_scale_for_font_size, glyph_scale_for_world_size, label_extent, layout_label, GlyphInstance, Halo, OrbitCamera,
+    atom_visible_fraction, glyph_scale_for_font_size, glyph_scale_for_world_size, label_extent, layout_label, line_instance, GlyphInstance, Halo, OrbitCamera,
 };
 use egui::{Pos2, Rect, Vec2};
 use glam::Vec3;
@@ -46,6 +46,83 @@ const PAIR_VALUE_SIZE: f32 = 1.35;
 /// The free space kept around a chosen pair's value (pixels of the live
 /// view), from atoms, bonds, lines, bridges and other values.
 const PAIR_VALUE_GAP: f32 = 4.0;
+/// A value beside its atom or fragment is joined to it by a thin line (a
+/// leader), so which value goes with which atom reads at a glance (Martí,
+/// 2026-12-17): its half width and its outline's, in pixels of the live
+/// view at the default value size; the free space it keeps from the
+/// value's box; and how long it must be to be drawn at all.
+const LEADER_HALF_WIDTH: f32 = 0.8;
+const LEADER_OUTLINE: f32 = 1.0;
+const LEADER_GAP: f32 = 2.0;
+const LEADER_SHORTEST: f32 = 5.0;
+/// The value size the leader widths above are for.
+const LEADER_AT_SIZE: f32 = 34.0;
+
+/// A leader from a value's box (`rect`) to the nearest of its targets
+/// (circles on screen: an atom, or a fragment's atoms), as its two ends:
+/// from just outside the box to the circle's edge. None when the box is
+/// next to the circle already.
+fn leader(rect: Rect, targets: &[(Pos2, f32)], gap: f32, shortest: f32) -> Option<(Pos2, Pos2)> {
+    let center = rect.center();
+    let &(c, r) = targets.iter().min_by(|a, b| ((a.0 - center).length() - a.1).total_cmp(&((b.0 - center).length() - b.1)))?;
+    let to = c - center;
+    let dir = to.normalized();
+    if to.length() < 1e-3 {
+        return None;
+    }
+    let half = rect.size() / 2.0 + Vec2::splat(gap);
+    let exit = [half.x / dir.x.abs().max(1e-6), half.y / dir.y.abs().max(1e-6)].into_iter().fold(f32::INFINITY, f32::min);
+    let start = center + dir * exit;
+    let end = c - dir * r;
+    ((end - start).dot(dir) >= shortest).then_some((start, end))
+}
+
+/// Whether the segment `a`-`b` passes through `rect` (Liang-Barsky
+/// clipping): exact, so a thin line that only nicks a box's corner counts.
+fn segment_hits_rect(a: Pos2, b: Pos2, rect: Rect) -> bool {
+    let d = b - a;
+    let (mut t0, mut t1) = (0.0f32, 1.0f32);
+    for (p, q) in [(-d.x, a.x - rect.left()), (d.x, rect.right() - a.x), (-d.y, a.y - rect.top()), (d.y, rect.bottom() - a.y)] {
+        if p == 0.0 {
+            if q < 0.0 {
+                return false;
+            }
+        } else {
+            let r = q / p;
+            if p < 0.0 {
+                if r > t1 {
+                    return false;
+                }
+                t0 = t0.max(r);
+            } else {
+                if r < t0 {
+                    return false;
+                }
+                t1 = t1.min(r);
+            }
+        }
+    }
+    true
+}
+
+/// The distance from `p` to the segment `a`-`b`.
+fn point_segment_distance(p: Pos2, a: Pos2, b: Pos2) -> f32 {
+    let ab = b - a;
+    let t = ((p - a).dot(ab) / ab.length_sq().max(1e-9)).clamp(0.0, 1.0);
+    (p - (a + ab * t)).length()
+}
+
+/// The distance between the segments `a`-`b` and `c`-`d` (0 when they
+/// cross).
+fn segments_distance(a: Pos2, b: Pos2, c: Pos2, d: Pos2) -> f32 {
+    let side = |p: Pos2, q: Pos2, r: Pos2| (q - p).x * (r - p).y - (q - p).y * (r - p).x;
+    let (d1, d2, d3, d4) = (side(c, d, a), side(c, d, b), side(a, b, c), side(a, b, d));
+    if d1 * d2 < 0.0 && d3 * d4 < 0.0 {
+        return 0.0;
+    }
+    [point_segment_distance(a, c, d), point_segment_distance(b, c, d), point_segment_distance(c, a, b), point_segment_distance(d, a, b)].into_iter().fold(f32::INFINITY, f32::min)
+}
+
 /// A name above a value is this much smaller than the value.
 const NAME_OVER_VALUE: f32 = 0.8;
 /// A value on an atom, against one on a fragment (atoms are smaller and
@@ -65,6 +142,12 @@ pub(crate) struct SceneLabels {
     /// Where each chosen pair's label landed (on fragments?, its index in
     /// the chosen list), for dragging it.
     pub(crate) pair_hits: Vec<((bool, usize), Rect)>,
+    /// Where each value beside its atom or fragment landed (on a fragment?,
+    /// its index), and where it sits from its atom's center (pixels of the
+    /// live view), for dragging it.
+    pub(crate) value_hits: Vec<((bool, usize), Rect, Vec2)>,
+    /// The lines from values to their atoms, on screen (for tests).
+    pub(crate) leaders: Vec<(Pos2, Pos2)>,
     pub(crate) placed: Vec<(String, Rect)>,
 }
 
@@ -92,6 +175,12 @@ struct Pending {
     required: bool,
     measurement: Option<usize>,
     chosen: Option<(bool, usize)>,
+    /// A value beside its atom or fragment: the circles (on screen) its
+    /// leader goes to, the nearest of them.
+    leader: Option<Vec<(Pos2, f32)>>,
+    /// A value beside its atom or fragment (on a fragment?, its index),
+    /// and its atom's or fragment's center on screen: it can be dragged.
+    value: Option<((bool, usize), Pos2)>,
 }
 
 impl App {
@@ -156,23 +245,28 @@ impl App {
                 required: true,
                 measurement: Some(index),
                 chosen: None,
+                leader: None,
+                value: None,
             });
         }
 
         // APOST-3D values, with the atom's or fragment's name above when
         // asked for; they then replace the atom names below.
         let mut values_on_atoms = false;
+        let mut leader_size = LEADER_AT_SIZE;
         if let (Some(scene), Some(attachment)) = (self.results_scene(structure), structure.apost.results.as_ref())
             && let (Ok(results), Some(view)) = (&attachment.results, attachment.view.as_ref())
         {
             values_on_atoms = scene.labels.iter().any(|l| matches!(l.anchor, LabelAnchor::Atom(_)));
+            leader_size = view.label_size;
             // What a chosen pair's value must stay clear of, on screen:
             // atoms (circles), bonds, pair lines and bridges (thick
             // segments), and the values placed before it.
             let gap = PAIR_VALUE_GAP * text_scale;
-            let mut circles: Vec<(Pos2, f32)> = Vec::new();
+            let mut circles: Vec<(Pos2, f32, usize)> = Vec::new();
             let mut segments: Vec<(Pos2, Pos2, f32)> = Vec::new();
             let mut taken: Vec<Rect> = Vec::new();
+            let mut placed_leaders: Vec<(Pos2, Pos2, f32)> = Vec::new();
             // The legend (bottom left, as `paint_legend` and the exports
             // draw it) is no place for a value either.
             if let Some(legend) = &scene.legend {
@@ -182,6 +276,9 @@ impl App {
                 let lines = (title / (viewport.width() - 48.0 * k).max(1.0)).ceil().max(1.0);
                 let tall = 52.0 * k + 20.0 * k * lines + 8.0 * k;
                 taken.push(Rect::from_min_max(Pos2::new(viewport.left(), viewport.bottom() - tall), Pos2::new(viewport.left() + wide, viewport.bottom())));
+                // As exports draw it (sized by the picture, not the screen).
+                let [l, top, r, b] = apost3dview_render::legend_box(legend, viewport.width().round() as u32, viewport.height().round() as u32);
+                taken.push(Rect::from_min_max(Pos2::new(viewport.left() + l, viewport.top() + top), Pos2::new(viewport.left() + r, viewport.top() + b)));
             }
             let beside = view.values_beside;
             if beside || scene.labels.iter().any(|l| l.chosen.is_some()) {
@@ -189,7 +286,7 @@ impl App {
                     if !structure.hidden_atoms.contains(&a)
                         && let Some(c) = project(p)
                     {
-                        circles.push((c, sizes.radius(a) / world_per_px(p)));
+                        circles.push((c, sizes.radius(a) / world_per_px(p), a));
                     }
                 }
                 let bond_radius = sizes.bond_radius.unwrap_or(0.0);
@@ -226,7 +323,7 @@ impl App {
                         if let Some(&p) = molecule.positions.get(a)
                             && let Some(c) = project(p)
                         {
-                            circles.push((c, (sizes.radius_at_least_ball(a) + 0.2) / world_per_px(p)));
+                            circles.push((c, (sizes.radius_at_least_ball(a) + 0.2) / world_per_px(p), a));
                         }
                     }
                 }
@@ -237,7 +334,7 @@ impl App {
                             && let Some(&p) = molecule.positions.get(a)
                             && let Some(c) = project(p)
                         {
-                            circles.push((c, (sizes.radius_at_least_ball(a) + margin) / world_per_px(p)));
+                            circles.push((c, (sizes.radius_at_least_ball(a) + margin) / world_per_px(p), a));
                         }
                     };
                     for &(a, _) in &scene.halos {
@@ -250,7 +347,7 @@ impl App {
                     }
                 }
             }
-            let free = |rect: Rect, taken: &[Rect]| -> bool {
+            let free = |rect: Rect, taken: &[Rect], segments: &[(Pos2, Pos2, f32)]| -> bool {
                 let rect = rect.expand(gap);
                 let inside = viewport.shrink(4.0 * text_scale);
                 if !inside.contains_rect(rect) {
@@ -260,22 +357,28 @@ impl App {
                     let q = Pos2::new(p.x.clamp(rect.left(), rect.right()), p.y.clamp(rect.top(), rect.bottom()));
                     (p - q).length()
                 };
-                if circles.iter().any(|&(c, r)| distance(c) < r) {
+                if circles.iter().any(|&(c, r, _)| distance(c) < r) {
                     return false;
                 }
-                let crosses = |&(a, b, r): &(Pos2, Pos2, f32)| {
-                    let steps = ((b - a).length() / 3.0).ceil().max(1.0) as usize;
-                    (0..=steps).any(|k| distance(a + (b - a) * (k as f32 / steps as f32)) < r)
-                };
-                !segments.iter().any(crosses) && !taken.iter().any(|t| t.intersects(rect))
+                !segments.iter().any(|&(a, b, r)| segment_hits_rect(a, b, rect.expand(r))) && !taken.iter().any(|t| t.intersects(rect))
             };
             // Beside their atoms, the largest values choose first.
             let mut ordered: Vec<&crate::results_view::ValueLabel> = scene.labels.iter().collect();
             if beside {
                 ordered.sort_by(|a, b| b.weight.total_cmp(&a.weight));
+                // Values the user dragged keep their places: placed first.
+                let moved = |l: &crate::results_view::ValueLabel| match l.anchor {
+                    LabelAnchor::Atom(a) => view.moved_values.contains_key(&crate::results_view::moved_value_key(false, a)),
+                    LabelAnchor::Fragment(f) => view.moved_values.contains_key(&crate::results_view::moved_value_key(true, f)),
+                    LabelAnchor::Pair(..) => false,
+                };
+                ordered.sort_by_key(|l| !moved(l));
             }
             for label in ordered {
                 let mut left_out = false;
+                let mut leader_targets: Option<Vec<(Pos2, f32)>> = None;
+                let mut leader_segments: Vec<(Pos2, Pos2, f32)> = Vec::new();
+                let mut value_target: Option<((bool, usize), Pos2)> = None;
                 let on_atom = match label.anchor {
                     LabelAnchor::Atom(a) if structure.hidden_atoms.contains(&a) || !visible(a) => continue,
                     LabelAnchor::Atom(_) => true,
@@ -352,7 +455,7 @@ impl App {
                                     let center = middle + along * (slide * length) + side * (half(side) + clearance + extra * text_scale);
                                     let rect = Rect::from_center_size(center, size);
                                     first.get_or_insert(center);
-                                    if free(rect, &taken) {
+                                    if free(rect, &taken, &segments) {
                                         taken.push(rect);
                                         return Some(center - middle);
                                     }
@@ -380,31 +483,98 @@ impl App {
                         };
                         let out = (middle - molecule_center).normalized();
                         let out = if out.length() > 0.5 { out } else { -Vec2::Y };
+                        // Where its leader goes: the atom's edge, or the
+                        // nearest edge of its fragment's envelope.
+                        let own: Vec<usize> = match label.anchor {
+                            LabelAnchor::Atom(a) => vec![a],
+                            LabelAnchor::Fragment(f) => results.fragments().get(f).map(|f| f.atoms.iter().map(|a| a - 1).collect()).unwrap_or_default(),
+                            LabelAnchor::Pair(..) => Vec::new(),
+                        };
+                        let targets: Vec<(Pos2, f32)> = own
+                            .iter()
+                            .filter(|a| !structure.hidden_atoms.contains(a))
+                            .filter_map(|&a| {
+                                let p = *molecule.positions.get(a)?;
+                                let r = match label.anchor {
+                                    LabelAnchor::Atom(_) => sizes.radius(a),
+                                    _ => sizes.radius_at_least_ball(a) + crate::results_view::ENVELOPE_MARGIN,
+                                };
+                                Some((project(p)?, r / world_per_px(p)))
+                            })
+                            .collect();
+                        let leader_gap = LEADER_GAP * text_scale;
+                        let shortest = LEADER_SHORTEST * text_scale;
+                        let leader_width = (LEADER_HALF_WIDTH + LEADER_OUTLINE) * text_scale * view.label_size / LEADER_AT_SIZE;
+                        // A leader crosses no other value or leader, and,
+                        // when `strict`, no other atom, bond or pair line
+                        // either (it may pass through its own atom's halo
+                        // or its own fragment's envelope). Its last few
+                        // pixels, at its own atom, are not tested.
+                        let clear_leader = |rect: Rect, taken: &[Rect], segments: &[(Pos2, Pos2, f32)], leaders: &[(Pos2, Pos2, f32)], strict: bool| -> bool {
+                            let Some((start, end)) = leader(rect, &targets, leader_gap, shortest) else { return true };
+                            let end = end - (end - start).normalized() * (3.0 * text_scale).min((end - start).length() * 0.5);
+                            let clear_of = |lines: &[(Pos2, Pos2, f32)]| lines.iter().all(|&(a, b, r)| segments_distance(start, end, a, b) >= r + leader_width);
+                            !taken.iter().any(|t| segment_hits_rect(start, end, t.expand(leader_width)))
+                                && clear_of(leaders)
+                                && (!strict
+                                    || (!circles.iter().any(|&(c, r, owner)| !own.contains(&owner) && point_segment_distance(c, start, end) < r + leader_width) && clear_of(segments)))
+                        };
                         let half = |d: Vec2| d.x.abs() * size.x / 2.0 + d.y.abs() * size.y / 2.0;
                         // An atom's value stays near its atom (or is left
                         // out, in a crowded view); a fragment's may go
                         // round the whole envelope.
+                        let key = match label.anchor {
+                            LabelAnchor::Fragment(f) => (true, f),
+                            LabelAnchor::Atom(a) => (false, a),
+                            LabelAnchor::Pair(..) => (false, usize::MAX),
+                        };
+                        value_target = Some((key, middle));
+                        leader_targets = Some(targets.clone());
+                        // Dragged by the user: where it was put, from its
+                        // atom's center, whatever it covers.
+                        if let Some(&[x, y]) = view.moved_values.get(&crate::results_view::moved_value_key(key.0, key.1)) {
+                            let center = middle + Vec2::new(x, y) * text_scale;
+                            let rect = Rect::from_center_size(center, size);
+                            taken.push(rect);
+                            if let Some((a, b)) = leader(rect, &targets, leader_gap, shortest) {
+                                leader_segments.push((a, b, leader_width));
+                            }
+                            return Some(center - middle);
+                        }
                         let steps = if matches!(label.anchor, LabelAnchor::Atom(_)) { 10 } else { 48 };
-                        for step in 0..steps {
-                            let extra = step as f32 * 8.0 * text_scale;
-                            for k in [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6] {
-                                let angle = k as f32 * std::f32::consts::PI / 6.0;
-                                let (sin, cos) = angle.sin_cos();
-                                let d = Vec2::new(out.x * cos - out.y * sin, out.x * sin + out.y * cos);
-                                let center = middle + d * (start + half(d) + gap + extra);
-                                let rect = Rect::from_center_size(center, size);
-                                if free(rect, &taken) {
-                                    taken.push(rect);
-                                    return Some(center - middle);
+                        // First a place whose line crosses nothing; else one
+                        // whose line crosses only atoms and bonds (so a large
+                        // value in a crowded molecule is still shown, before
+                        // the smaller ones take the room).
+                        for strict in [true, false] {
+                            for step in 0..steps {
+                                let extra = step as f32 * 8.0 * text_scale;
+                                for k in [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6] {
+                                    let angle = k as f32 * std::f32::consts::PI / 6.0;
+                                    let (sin, cos) = angle.sin_cos();
+                                    let d = Vec2::new(out.x * cos - out.y * sin, out.x * sin + out.y * cos);
+                                    let center = middle + d * (start + half(d) + gap + extra);
+                                    let rect = Rect::from_center_size(center, size);
+                                    if free(rect, &taken, &segments) && clear_leader(rect, &taken, &segments, &placed_leaders, strict) {
+                                        taken.push(rect);
+                                        if let Some((a, b)) = leader(rect, &targets, leader_gap, shortest) {
+                                            leader_segments.push((a, b, leader_width));
+                                        }
+                                        return Some(center - middle);
+                                    }
                                 }
                             }
                         }
                         left_out = true;
+                        leader_targets = None;
+                        value_target = None;
                         None
                     })()
                     .unwrap_or(Vec2::ZERO),
                     _ => Vec2::ZERO,
                 };
+                placed_leaders.extend(leader_segments.iter().copied());
+                segments.extend(leader_segments);
                 if left_out {
                     continue;
                 }
@@ -424,6 +594,8 @@ impl App {
                         LabelAnchor::Pair(_, _, on_fragments) => label.chosen.map(|k| (on_fragments, k)),
                         _ => None,
                     },
+                    leader: leader_targets,
+                    value: value_target,
                 });
             }
         }
@@ -461,6 +633,8 @@ impl App {
                     required: false,
                     measurement: None,
                     chosen: None,
+                    leader: None,
+                    value: None,
                 });
             }
         }
@@ -488,6 +662,8 @@ impl App {
         let mut glyphs = Vec::new();
         let mut hits = Vec::new();
         let mut pair_hits = Vec::new();
+        let mut value_hits = Vec::new();
+        let mut leaders = Vec::new();
         let mut placed_boxes = Vec::new();
         for (&i, offset) in shown.iter().zip(placed) {
             let Some(mut offset) = offset else { continue };
@@ -514,19 +690,48 @@ impl App {
                 glyphs.extend(instances);
             }
             let rect = Rect::from_center_size(request.center + offset, sizes[i]);
+            // The leader to its atom or fragment, from the box as placed
+            // (dragged or not), in ink, to the atom's edge.
+            if let Some(targets) = &p.leader
+                && let Some((a, b)) = leader(rect, targets, LEADER_GAP * text_scale, LEADER_SHORTEST * text_scale)
+            {
+                let k = text_scale * leader_size / LEADER_AT_SIZE;
+                let color = ink;
+                leaders.push((a, b));
+                let local = |q: Pos2| [(q.x - rect.center().x) * p.world_per_px, -(q.y - rect.center().y) * p.world_per_px];
+                glyphs.push(line_instance(
+                    center,
+                    local(a),
+                    local(b),
+                    LEADER_HALF_WIDTH * k * p.world_per_px,
+                    color,
+                    Halo { color: background, width: 0.0 },
+                    LEADER_OUTLINE * k * p.world_per_px,
+                    p.world_per_px,
+                ));
+            }
             if let Some(index) = p.measurement {
                 hits.push((index, rect));
             }
             if let Some(chosen) = p.chosen {
                 pair_hits.push((chosen, rect));
             }
+            if let Some((key, middle)) = p.value {
+                value_hits.push((key, rect, (rect.center() - middle) / text_scale));
+            }
             placed_boxes.push((p.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n"), rect));
         }
-        SceneLabels { glyphs, measurement_hits: hits, pair_hits, placed: placed_boxes }
+        SceneLabels { glyphs, measurement_hits: hits, pair_hits, value_hits, leaders, placed: placed_boxes }
     }
 
-    /// The labels an export of `width` x `height` shows, each as its text
-    /// (lines joined by newlines) and its box on the image — for tests.
+    /// The lines from values to their atoms in the live view, each from
+    /// its value's box to its atom's edge, in the window's points — for
+    /// tests.
+    pub fn leaders_in_view(&self) -> Vec<(Pos2, Pos2)> {
+        let Some(active) = self.active_structure else { return Vec::new() };
+        self.scene_labels(active, &self.camera, self.last_viewport_rect).leaders
+    }
+
     /// The labels of the live view, each as its text and its box in the
     /// window's points — for tests that drag one.
     pub fn labels_in_view(&self) -> Vec<(String, Rect)> {
@@ -534,6 +739,8 @@ impl App {
         self.scene_labels(active, &self.camera, self.last_viewport_rect).placed
     }
 
+    /// The labels an export of `width` x `height` shows, each as its text
+    /// (lines joined by newlines) and its box on the image — for tests.
     pub fn placed_labels(&self, width: f32, height: f32) -> Vec<(String, Rect)> {
         let Some(active) = self.active_structure else { return Vec::new() };
         self.scene_labels(active, &self.camera, Rect::from_min_size(Pos2::ZERO, Vec2::new(width, height))).placed

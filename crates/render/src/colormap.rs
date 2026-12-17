@@ -213,6 +213,22 @@ pub fn draw_legend(pixels: &mut [u8], width: u32, height: u32, legend: &Legend, 
     draw_legend_at(pixels, width, height, legend, ink, x0, y0, unit);
 }
 
+/// The box `draw_legend` fills in a `width` x `height` image (left, top,
+/// right, bottom, pixels): its title lines, bar and end values, so labels
+/// can keep clear of it.
+pub fn legend_box(legend: &Legend, width: u32, height: u32) -> [f32; 4] {
+    let unit = (height as f32 / 860.0).max(0.25) * legend.size;
+    let x0 = (40.0 * unit) as u32;
+    let y0 = height.saturating_sub((76.0 * unit) as u32) as f32;
+    let title_px = 20.0 * unit;
+    let lines = wrap_title(&legend.title, title_px, width.saturating_sub(2 * x0) as f32);
+    let widest = lines.iter().map(|l| text_width(l, title_px)).fold(300.0 * unit, f32::max);
+    // The top line's baseline, then its capitals above it.
+    let top = y0 - 9.0 * unit - (lines.len().max(1) - 1) as f32 * 1.2 * title_px - title_px;
+    let bottom = y0 + (14.0 * unit).max(3.0) + 23.0 * unit + 6.0 * unit;
+    [x0 as f32, top, x0 as f32 + widest, bottom.min(height as f32)]
+}
+
 /// Draws `legend` with its color bar's top left corner at (`x0`, `y0`),
 /// sized by `unit` (the title is 20 units tall, the bar 300 units wide):
 /// the title above the bar, the end values below it.

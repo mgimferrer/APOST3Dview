@@ -288,7 +288,7 @@ impl App {
         // values), placed so none overlaps: see `labels.rs`. A
         // measurement label can be dragged where it landed.
         let labels = self.scene_labels(active, &self.camera, rect);
-        let (label_instances, measurement_hits, pair_hits) = (labels.glyphs, labels.measurement_hits, labels.pair_hits);
+        let (label_instances, measurement_hits, pair_hits, value_hits) = (labels.glyphs, labels.measurement_hits, labels.pair_hits, labels.value_hits);
         let mut label_updates: Vec<(usize, egui::Vec2)> = Vec::new();
         for (index, hit_rect) in measurement_hits {
             let label_response = ui.interact(hit_rect, ui.id().with(("measurement_label", active, index)), egui::Sense::drag());
@@ -305,8 +305,19 @@ impl App {
                 pair_updates.push(((on_fragments, index), response.drag_delta()));
             }
         }
-        let any_label_dragged = !label_updates.is_empty() || !pair_updates.is_empty();
+        // So can a value beside its atom or fragment: its line follows.
+        let mut value_updates: Vec<(String, egui::Vec2)> = Vec::new();
+        for ((on_fragment, index), hit_rect, offset) in value_hits {
+            let response = ui.interact(hit_rect, ui.id().with(("value_label", active, on_fragment, index)), egui::Sense::drag());
+            if response.dragged() {
+                value_updates.push((crate::results_view::moved_value_key(on_fragment, index), offset + response.drag_delta()));
+            }
+        }
+        let any_label_dragged = !label_updates.is_empty() || !pair_updates.is_empty() || !value_updates.is_empty();
         if let Some(view) = self.structures[active].apost.results.as_mut().and_then(|a| a.view.as_mut()) {
+            for (key, offset) in value_updates {
+                view.moved_values.insert(key, [offset.x, offset.y]);
+            }
             for ((on_fragments, index), delta) in pair_updates {
                 if let Some(pair) = view.chosen_mut(on_fragments).get_mut(index) {
                     pair.label_offset = [pair.label_offset[0] + delta.x, pair.label_offset[1] + delta.y];
