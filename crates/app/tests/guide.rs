@@ -586,6 +586,60 @@ fn orbitals_and_densities() {
     snap_tool_window(&mut guide, "surfaces-natural-orbitals", "Surfaces");
 }
 
+/// "The electrostatic potential on a density surface" (orbitals.md): the
+/// density of 4-nitroaniline (examples/electrostatic-potential) at 0.002,
+/// colored by the potential: the amino group's side positive, the nitro
+/// group's negative.
+#[test]
+fn electrostatic_potential() {
+    let mut guide = open(vec![example("electrostatic-potential").join("nitroaniline.fchk")]);
+    click(&mut guide, "Orbitals...");
+    click(&mut guide, "Clear");
+    set_spin_value(&mut guide, "4.0", 7.0);
+    guide.get_all(By::new().label("Total density").role(Role::CheckBox)).next().unwrap().click_accesskit();
+    guide.run_steps(2);
+    click(&mut guide, "Generate 1 surface(s)");
+    set_spin_value(&mut guide, "0.050", 0.002);
+    click(&mut guide, "Colored by the electrostatic potential");
+    sees(&guide, "Range \u{b1}");
+    // A surface this size gets its potential in the background.
+    let start = std::time::Instant::now();
+    while guide.state().surface_potential(1).is_none() {
+        assert!(start.elapsed().as_secs() < 120, "the potential never arrived");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        guide.run_steps(1);
+    }
+    settle(&mut guide);
+    assert_eq!(guide.state().legend_title().as_deref(), Some("Electrostatic potential on the density surface (0.002), au"));
+    // Positive by the amino group, negative by the nitro group.
+    let (_, samples) = guide.state().surface_potential(1).unwrap();
+    let atoms: Vec<glam::Vec3> = guide.state().atom_positions().into_iter().map(glam::Vec3::from_array).collect();
+    let near = |atom: usize| samples.iter().filter(|(p, _)| (glam::Vec3::from_array(p.map(|c| c as f32)) * 0.529_177 - atoms[atom]).length() < 2.5).map(|(_, v)| *v).collect::<Vec<f32>>();
+    let mean = |v: Vec<f32>| v.iter().sum::<f32>() / v.len().max(1) as f32;
+    assert!(mean(near(11)) > 0.02, "an amino H's side is positive: {}", mean(near(11)));
+    assert!(mean(near(14)) < -0.02, "a nitro O's side is negative: {}", mean(near(14)));
+    // The surface's settings in sight: the generation part folded.
+    click(&mut guide, "Generate orbitals and densities");
+    snap_tool_window(&mut guide, "surfaces-potential-window", "Surfaces");
+    // The ring seen from above, amino group left, nitro group right.
+    let ring_normal = (atoms[1] - atoms[0]).cross(atoms[2] - atoms[0]);
+    guide.state_mut().set_view_orientation(orientation(ring_normal, atoms[13] - atoms[10], 0.9, 0.0));
+    guide.state_mut().zoom_view(1.25);
+    settle(&mut guide);
+    snap_figure(&mut guide, "surfaces-potential", 1200, 750);
+}
+
+/// Sets the number field now showing `shown` to `value`, as a screen reader
+/// would (a DragValue can't be typed into headlessly).
+fn set_spin_value(harness: &mut Guide, shown: &str, value: f64) {
+    use egui::accesskit::{Action, ActionData, ActionRequest};
+    use egui_kittest::kittest::NodeT;
+    let field = harness.get_all(By::new().role(Role::SpinButton)).find(|n| n.value().as_deref() == Some(shown)).unwrap_or_else(|| panic!("no field showing {shown}: {:?}", harness.get_all(By::new().role(Role::SpinButton)).map(|n| n.value()).collect::<Vec<_>>()));
+    let (target_node, target_tree) = field.accesskit_node().locate();
+    harness.event(egui::Event::AccessKitActionRequest(ActionRequest { action: Action::SetValue, target_node, target_tree, data: Some(ActionData::NumericValue(value)) }));
+    harness.run_steps(4);
+}
+
 /// "Fragments and bond orders".
 #[test]
 fn fragments_and_bond_orders() {

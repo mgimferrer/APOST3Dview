@@ -57,3 +57,13 @@ methoxy oxygen, giving N-ethylacetamide and methanol). Open it to play the
 frames, watch the bonds form and break, and save the path as a GIF: see
 [Reaction paths and other frames](https://mgimferrer.github.io/APOST3Dview/frames.html)
 in the user guide.
+
+## An electrostatic potential map
+
+`electrostatic-potential/nitroaniline.fchk` is not an APOST-3D run either:
+the wavefunction of 4-nitroaniline (B3LYP/def2-TZVP, optimized with
+Gaussian 16; its input is `nitroaniline.com`). Its total density at 0.002,
+colored by the electrostatic potential, shows the amino group's side
+positive and the nitro group's negative: see
+[The electrostatic potential on a density surface](https://mgimferrer.github.io/APOST3Dview/orbitals.html#the-electrostatic-potential-on-a-density-surface)
+in the user guide.

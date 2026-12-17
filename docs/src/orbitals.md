@@ -33,7 +33,19 @@ When the `.fchk` holds a correlated density matrix (Gaussian's MP2, CI or CC den
 
 ### The electrostatic potential on a density surface
 
-A total density of the whole molecule can show the molecular electrostatic potential: select its surface in the list and tick **Colored by the electrostatic potential**. Each point of the surface takes the color of the potential of the nuclei and the density there, red where it is negative (where an electron-rich site attracts a positive charge), blue where it is positive, white at zero, and a legend says the range. **Range ±** sets the range in atomic units, or **Automatic** takes the one that covers 95% of the surface. The surface turns opaque, as potential maps usually are (**Translucent** turns it back). Maps are usually drawn on the density surface at 0.001 or 0.002 electrons per bohr³, which lies farther out than the default 0.05: lower the isovalue (and raise **Box padding (Bohr)** before generating the density, so the surface isn't cut by its box).
+A total density of the whole molecule can show the molecular electrostatic potential (the potential that the nuclei and the electrons create around the molecule): red where it is negative, where an electron-rich site would attract a positive charge, blue where it is positive, and white at zero. To make one, with the `examples/electrostatic-potential/nitroaniline.fchk` example (4-nitroaniline, B3LYP/def2-TZVP) or any file of your own:
+
+1. Open the file and click **Orbitals...** to open the Surfaces window.
+2. Set **Box padding (Bohr)** to 7: potential maps are drawn on a density surface farther out than usual, and a box too small cuts it flat.
+3. Tick **Total density** (with **Part:** at *Whole molecule*) and click **Generate 1 surface(s)**.
+4. In the surface's settings, set **Isovalue:** to 0.002 (or 0.001, the other common choice; the default 0.05 lies much closer to the atoms).
+5. Tick **Colored by the electrostatic potential**.
+
+<img class="window" src="images/surfaces-potential-window.png" alt="The Surfaces window with the total density colored by the electrostatic potential">
+
+The surface turns opaque, as potential maps usually are (**Translucent** turns it back, to see the atoms inside), and a legend gives the range. **Automatic** takes the range that covers 95% of the surface; untick it and set **Range ±** (in atomic units) to compare several molecules on one scale, or to bring out weak features. In 4-nitroaniline the amino group's side is positive and the nitro group's negative, the push and pull of the molecule:
+
+![The density of 4-nitroaniline at 0.002, colored by the electrostatic potential](images/surfaces-potential.png)
 
 The potential is computed exactly at every point, from the wavefunction's basis functions and the nuclei's charges, as quantum chemistry programs compute it; with a pseudopotential, the charge of the nucleus is reduced by its core electrons, as in the file. It agrees with Gaussian's own (`cubegen potential`) to the precision of its cube files. For a small molecule it takes a fraction of a second; for a large one (a hundred atoms) up to half a minute, in the background: the molecule can be turned meanwhile, the colors appear when ready, and an export waits for them. Sessions keep the coloring and its range.
 
