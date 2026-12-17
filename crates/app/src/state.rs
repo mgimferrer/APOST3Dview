@@ -154,6 +154,10 @@ pub(crate) struct StructureSurfaces {
     /// The densities ticked for generation, beside the orbitals.
     pub(crate) selected_total_density: bool,
     pub(crate) selected_spin_density: bool,
+    /// The part of the molecule the ticked densities are drawn for: the
+    /// whole molecule (`None`), or its share of them (atomic and fragment
+    /// densities with APOST-3D's real-space atoms).
+    pub(crate) density_part: Option<crate::isosurfaces::DensityPart>,
     /// The orbitals the Surfaces window generates from: 0 the SCF ones,
     /// i the APOST-3D set `apost.orbital_sets[i - 1]`.
     pub(crate) active_orbital_set: usize,

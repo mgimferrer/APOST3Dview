@@ -372,6 +372,35 @@ fn grid_in_angstrom(min: DVec3, dims: [usize; 3], spacing_bohr: f64, values: Vec
 /// `Wavefunction::total_density_weights`). In electrons/bohr^3, on the same
 /// kind of box as the orbitals (`generate_mo_grids`).
 pub fn generate_density_grid(basis: &BasisSet, terms: &[(&MolecularOrbitals, Vec<f64>)], spacing_bohr: f64, padding_bohr: f64) -> Result<crate::cube::ScalarGrid, String> {
+    density_grid(basis, terms, None, spacing_bohr, padding_bohr)
+}
+
+/// The density of a part of the molecule, w_F(r) rho(r), with w_F the sum of
+/// the atomic weights of `atoms` (0-based; real-space atoms, TFVC or Becke,
+/// rebuilt from APOST-3D's results file): an atom's or a fragment's share of
+/// the density (or of the spin density, with its `terms`), whose integral
+/// is that part's electron population (spin population).
+pub fn generate_density_part_grid(
+    basis: &BasisSet,
+    terms: &[(&MolecularOrbitals, Vec<f64>)],
+    cells: &AtomCells,
+    atoms: &[usize],
+    spacing_bohr: f64,
+    padding_bohr: f64,
+) -> Result<crate::cube::ScalarGrid, String> {
+    if let Some(bad) = atoms.iter().find(|&&a| a >= cells.n_atoms()) {
+        return Err(format!("atom {} is not in the molecule", bad + 1));
+    }
+    density_grid(basis, terms, Some((cells, atoms)), spacing_bohr, padding_bohr)
+}
+
+fn density_grid(
+    basis: &BasisSet,
+    terms: &[(&MolecularOrbitals, Vec<f64>)],
+    part: Option<(&AtomCells, &[usize])>,
+    spacing_bohr: f64,
+    padding_bohr: f64,
+) -> Result<crate::cube::ScalarGrid, String> {
     let (min, dims) = grid_box(basis, spacing_bohr, padding_bohr)?;
     // Only the orbitals that contribute.
     let orbitals: Vec<(&[f64], f64)> = terms
@@ -384,8 +413,22 @@ pub fn generate_density_grid(basis: &BasisSet, terms: &[(&MolecularOrbitals, Vec
     let prepared = PreparedBasis::new(basis)?;
     let coefficients = coefficient_matrix(&prepared, orbitals.iter().map(|(c, _)| *c))?;
     let weights: Vec<f64> = orbitals.iter().map(|(_, w)| *w).collect();
-    let lines = values_on_lines(&prepared, min, dims, spacing_bohr, coefficients.as_ref(), |_, values| {
-        (0..values.nrows()).map(|p| weights.iter().enumerate().map(|(k, w)| w * values[(p, k)] * values[(p, k)]).sum::<f64>() as f32).collect::<Vec<f32>>()
+    let lines = values_on_lines(&prepared, min, dims, spacing_bohr, coefficients.as_ref(), |line, values| {
+        let mut scratch = CellScratch::default();
+        let mut atom_weights = part.map(|(cells, _)| vec![0.0; cells.n_atoms()]).unwrap_or_default();
+        (0..values.nrows())
+            .map(|p| {
+                let rho = weights.iter().enumerate().map(|(k, w)| w * values[(p, k)] * values[(p, k)]).sum::<f64>();
+                match part {
+                    // Weights only where the density counts.
+                    Some((cells, atoms)) if rho.abs() >= UNWEIGHTED_BELOW => {
+                        cells.atom_weights(line_point(min, dims, spacing_bohr, line, p), &mut scratch, &mut atom_weights);
+                        (rho * atoms.iter().map(|&a| atom_weights[a]).sum::<f64>()) as f32
+                    }
+                    _ => rho as f32,
+                }
+            })
+            .collect::<Vec<f32>>()
     });
     Ok(grid_in_angstrom(min, dims, spacing_bohr, lines.concat()))
 }

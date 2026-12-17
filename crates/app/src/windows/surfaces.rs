@@ -314,6 +314,48 @@ impl App {
                     .on_hover_text("Alpha minus beta density: positive where alpha electrons are in excess");
             }
         });
+        // A part of the molecule: its share of the densities, w(r) rho(r),
+        // with the real-space atoms of the results file (TFVC, Becke).
+        if matches!(crate::orbitals::density_part_cells(&self.structures[active]), Some(Ok(_))) {
+            let structure = &mut self.structures[active];
+            let scheme = crate::orbitals::density_part_scheme(structure);
+            let molecule = &structure.molecule;
+            let mut options: Vec<Option<crate::isosurfaces::DensityPart>> = vec![None];
+            if let Some(Ok(results)) = structure.apost.results.as_ref().map(|a| &a.results) {
+                for fragment in results.fragments() {
+                    options.push(Some(crate::isosurfaces::DensityPart {
+                        atoms: fragment.atoms.iter().map(|a| a - 1).collect(),
+                        name: crate::names::fragment_name(fragment, &molecule.atomic_numbers),
+                    }));
+                }
+            }
+            if !structure.selected_atoms.is_empty() {
+                let mut atoms = structure.selected_atoms.clone();
+                atoms.sort_unstable();
+                atoms.dedup();
+                let names: Vec<String> = atoms.iter().take(4).map(|&a| crate::names::atom_name(&molecule.atomic_numbers, a)).collect();
+                let more = atoms.len().saturating_sub(4);
+                let name = if more > 0 { format!("{} and {more} more", names.join(", ")) } else { names.join(", ") };
+                options.push(Some(crate::isosurfaces::DensityPart { atoms, name }));
+            }
+            let label = |part: &Option<crate::isosurfaces::DensityPart>| match part {
+                None => "Whole molecule".to_string(),
+                Some(p) => p.name.clone(),
+            };
+            ui.horizontal(|ui| {
+                ui.label("Part:");
+                egui::ComboBox::from_id_salt("density_part").width(200.0).selected_text(label(&structure.surfaces.density_part)).show_ui(ui, |ui| {
+                    for option in &options {
+                        ui.selectable_value(&mut structure.surfaces.density_part, option.clone(), label(option));
+                    }
+                })
+                .response
+                .on_hover_text(format!(
+                    "The share of the density on a fragment or on the selected atoms, w(r)\u{3c1}(r), with the {scheme} atoms of the APOST-3D results: its volume integral is their electron population"
+                ));
+            });
+            ui.label(RichText::new("For a part: select atoms in the view, or choose a fragment.").small().weak());
+        }
         // Which density matrix: the occupied orbitals' (mean field) or a
         // correlated one of the file, through its natural orbitals.
         if let Some(densities) = &mut self.structures[active].surfaces.densities {

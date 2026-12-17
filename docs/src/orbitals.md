@@ -22,6 +22,11 @@ The orbitals are added to the list of surfaces, named "HOMO", "LUMO", "MO 12", o
 
 Above the list of orbitals, tick **Total density**, and for an open-shell calculation also **Spin density** (alpha minus beta), then click the generate button. The total density starts translucent around the molecule, the spin density with both signs.
 
+### The density of an atom or a fragment
+
+With APOST-3D results of real-space atoms (TFVC, the default, or Becke) attached to the file, **Part:** below the density boxes draws a part of the molecule's density instead of the whole: a fragment of the results, or the atoms selected in the view. What is drawn is the part's share of the density, w(r)ρ(r), where w(r) is the sum of the weights of its atoms in APOST-3D's atomic definition (between 0 and 1 at each point, adding up to 1 over all atoms). Its volume integral is the part's electron population as APOST-3D reports it, and the parts of a molecule add up to its whole density. The same applies to the spin density: the share of each fragment shows where its unpaired electrons are, for instance on a metal and on a non-innocent ligand. The surface is named after its part, "Spin density of 7 NO (TFVC)", and sessions keep it. The weights come from the results file, so without APOST-3D results of real-space atoms (Hilbert-space atoms such as Mulliken or Löwdin, or a wavefunction alone) **Part:** is not offered.
+
+
 ![The spin density of triplet water](images/surfaces-spin-density.png)
 
 When the `.fchk` holds a correlated density matrix (Gaussian's MP2, CI or CC density, or the CASSCF, FCI, CISD or CCSD density written by APOST-3D's `apost3d.py` script for PySCF), the densities are those of the correlated wavefunction, evaluated through its natural orbitals. When the file holds both a mean-field and a correlated density, a **Density:** menu chooses between them (*SCF* or *MP2*, for example). The surface's name says which density it is: "Total density (MP2)".

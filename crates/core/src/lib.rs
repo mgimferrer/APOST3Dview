@@ -70,7 +70,7 @@ pub(crate) fn parse_fortran<T: std::str::FromStr>(token: &str) -> Option<T> {
     None
 }
 pub use element::{atomic_number_from_symbol, element_data, hill_formula, ElementData};
-pub use gto::{evaluate_basis_functions, evaluate_mo, generate_density_grid, generate_mo_grids, generate_weighted_mo_grids};
+pub use gto::{evaluate_basis_functions, evaluate_mo, generate_density_grid, generate_density_part_grid, generate_mo_grids, generate_weighted_mo_grids};
 pub use interpolation::refine_grid;
 pub use isosurface::{extract_isosurface, IsosurfaceMesh};
 pub use measurement::{measure, MeasurementKind};

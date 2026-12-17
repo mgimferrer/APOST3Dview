@@ -144,19 +144,32 @@ fn orbital_label(wfn: &Wavefunction, choice: OrbitalChoice) -> String {
 /// `density_settings`: from the occupied orbitals ("Total density",
 /// "Spin density"), or from the natural orbitals of a correlated density
 /// matrix of the file ("Total density (MP2)").
-pub(crate) fn density_surface(wfn: &Wavefunction, spin: bool, spacing_bohr: f64, padding_bohr: f64, natural: Option<&NaturalOrbitals>, colors: OrbitalColors) -> Result<Surface, String> {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn density_surface(
+    wfn: &Wavefunction,
+    spin: bool,
+    spacing_bohr: f64,
+    padding_bohr: f64,
+    natural: Option<&NaturalOrbitals>,
+    part: Option<(&apost3dview_core::AtomCells, &crate::isosurfaces::DensityPart, &str)>,
+    colors: OrbitalColors,
+) -> Result<Surface, String> {
     let terms = match natural {
         Some(set) => set.density_weights(spin).ok_or_else(|| format!("the {} density has no spin part", set.name))?,
         None if spin => wfn.spin_density_weights().ok_or("a closed shell has no spin density")?,
         None => wfn.total_density_weights(),
     };
-    let grid = generate_density_grid(&wfn.basis, &terms, spacing_bohr, padding_bohr)?;
-    let base = if spin { "Spin density" } else { "Total density" };
-    let label = match natural {
-        Some(set) => format!("{base} ({})", set.name),
-        None => base.to_string(),
+    let grid = match part {
+        Some((cells, part, _)) => apost3dview_core::generate_density_part_grid(&wfn.basis, &terms, cells, &part.atoms, spacing_bohr, padding_bohr)?,
+        None => generate_density_grid(&wfn.basis, &terms, spacing_bohr, padding_bohr)?,
     };
-    let source = SurfaceSource::Density { spin, spacing_bohr, padding_bohr, natural: natural.map(|set| set.kind.clone()) };
+    let base = if spin { "Spin density" } else { "Total density" };
+    // "Total density of 2 CH3 (TFVC)", "Spin density of O1 (CASSCF, TFVC)".
+    let mut sources: Vec<&str> = natural.map(|set| set.name.as_str()).into_iter().collect();
+    sources.extend(part.map(|(_, _, scheme)| scheme));
+    let of = part.map(|(_, part, _)| format!(" of {}", part.name)).unwrap_or_default();
+    let label = if sources.is_empty() { format!("{base}{of}") } else { format!("{base}{of} ({})", sources.join(", ")) };
+    let source = SurfaceSource::Density { spin, spacing_bohr, padding_bohr, natural: natural.map(|set| set.kind.clone()), part: part.map(|(_, part, _)| part.clone()) };
     Ok(Surface::new(label, grid, density_settings(spin, colors), source))
 }
 
@@ -313,6 +326,23 @@ impl App {
         choices.sort_unstable_by_key(|c| (c.beta, c.mo_index));
 
         let padding = self.surfaces.generation.padding_bohr;
+        // A part of the molecule: its weights from the results file.
+        let part_cells = match &structure.surfaces.density_part {
+            Some(_) => match density_part_cells(structure) {
+                Some(Ok(cells)) => Some(cells),
+                Some(Err(err)) => {
+                    self.show_warning(format!("The atomic weights of the results file can't be used: {err}"));
+                    return;
+                }
+                None => None,
+            },
+            None => None,
+        };
+        let scheme = density_part_scheme(structure);
+        let part = match (&part_cells, &structure.surfaces.density_part) {
+            (Some(cells), Some(part)) => Some((cells, part, scheme.as_str())),
+            _ => None,
+        };
         let mut surfaces = Vec::new();
         if !choices.is_empty() {
             match orbital_surfaces(wfn, &choices, spacing, padding, self.surfaces.defaults, OrbitalNames::Scf) {
@@ -324,7 +354,7 @@ impl App {
             }
         }
         for &spin in &densities {
-            match density_surface(wfn, spin, spacing, padding, natural, self.orbital_colors) {
+            match density_surface(wfn, spin, spacing, padding, natural, part, self.orbital_colors) {
                 Ok(s) => surfaces.push(s),
                 Err(err) => {
                     self.show_warning(format!("The density could not be generated: {err}"));
@@ -491,4 +521,23 @@ impl App {
         if beta { set.selected_beta.insert(mo_index) } else { set.selected_alpha.insert(mo_index) };
         self.generate_set_orbitals();
     }
+}
+
+/// The atomic weights an atomic or fragment density is drawn with: those of
+/// the results file attached (real-space atoms only); `None` without them.
+pub(crate) fn density_part_cells(structure: &LoadedStructure) -> Option<Result<apost3dview_core::AtomCells, String>> {
+    structure.apost.results.as_ref()?.results.as_ref().ok()?.atom_cells()
+}
+
+/// The atomic definition's name for a density part's label ("TFVC").
+pub(crate) fn density_part_scheme(structure: &LoadedStructure) -> String {
+    structure
+        .apost
+        .results
+        .as_ref()
+        .and_then(|a| a.results.as_ref().ok())
+        .and_then(|r| r.input.as_ref())
+        .and_then(|i| i.atomic_definition.as_ref())
+        .and_then(|d| d.short_name.clone().or_else(|| d.keyword.clone()))
+        .unwrap_or_else(|| "TFVC".to_string())
 }

@@ -174,7 +174,18 @@ pub(crate) enum SurfaceSource {
     /// structure's wavefunction: from its occupied orbitals (`natural`
     /// `None`), or from the natural orbitals of the `.fchk`'s density
     /// matrix of that kind ("MP2", "SCF" for a correlated 1-RDM).
-    Density { spin: bool, spacing_bohr: f64, padding_bohr: f64, natural: Option<String> },
+    Density { spin: bool, spacing_bohr: f64, padding_bohr: f64, natural: Option<String>, part: Option<DensityPart> },
+}
+
+/// A part of the molecule whose share of the density is drawn, w_F(r)
+/// rho(r), with the real-space atoms of APOST-3D's results file (TFVC,
+/// Becke): a fragment, or atoms chosen by the user.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct DensityPart {
+    /// The atoms, 0-based.
+    pub(crate) atoms: Vec<usize>,
+    /// How it is named in the surface's label: "2 CH3", "O1, H2".
+    pub(crate) name: String,
 }
 
 /// How a density is first drawn, chosen from comparison renders (H2O

@@ -47,6 +47,12 @@ pub(super) enum SurfaceOrigin {
         /// density of the occupied orbitals.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         density_matrix: Option<String>,
+        /// A part of the molecule (its share of the density, with the
+        /// results file's real-space atoms): its atoms, 1-based, and name.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        part_atoms: Option<Vec<usize>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        part_name: Option<String>,
     },
 }
 
@@ -82,11 +88,13 @@ pub(super) fn saved_surfaces(structure: &LoadedStructure, base: &Path) -> Vec<Su
         .map(|surface| {
             let origin = match &surface.source {
                 SurfaceSource::Cube(file) => SurfaceOrigin::Cube { file: relative_path(base, file), file_absolute: file.to_string_lossy().into_owned(), fingerprint: fingerprint(file) },
-                SurfaceSource::Density { spin, spacing_bohr, padding_bohr, natural } => SurfaceOrigin::Density {
+                SurfaceSource::Density { spin, spacing_bohr, padding_bohr, natural, part } => SurfaceOrigin::Density {
                     spin_density: *spin,
                     grid_spacing_bohr: *spacing_bohr,
                     box_padding_bohr: *padding_bohr,
                     density_matrix: natural.clone(),
+                    part_atoms: part.as_ref().map(|p| p.atoms.iter().map(|a| a + 1).collect()),
+                    part_name: part.as_ref().map(|p| p.name.clone()),
                 },
                 SurfaceSource::Orbital { choice, spacing_bohr, padding_bohr, set, weighted } => SurfaceOrigin::Orbital {
                     spin: if choice.beta { Spin::Beta } else { Spin::Alpha },
@@ -144,13 +152,26 @@ impl App {
                     Some((Err(_), _)) => problems.push(format!("{} could not be read", file_name(file))),
                     None => problems.push(format!("{} was not found", file_name(file))),
                 },
-                SurfaceOrigin::Density { spin_density, grid_spacing_bohr, box_padding_bohr, density_matrix } => {
+                SurfaceOrigin::Density { spin_density, grid_spacing_bohr, box_padding_bohr, density_matrix, part_atoms, part_name } => {
                     let structure = &self.structures[index];
+                    let part = part_atoms.as_ref().map(|atoms| crate::isosurfaces::DensityPart {
+                        atoms: atoms.iter().map(|a| a.saturating_sub(1)).collect(),
+                        name: part_name.clone().unwrap_or_default(),
+                    });
+                    let cells = part.as_ref().map(|_| crate::orbitals::density_part_cells(structure));
+                    let scheme = crate::orbitals::density_part_scheme(structure);
                     let natural = density_matrix.as_ref().map(|kind| structure.surfaces.densities.as_ref().and_then(|d| d.natural.iter().find(|n| &n.kind == kind)).ok_or(kind));
                     let generated = match (&structure.surfaces.wavefunction, natural) {
                         (None, _) => Err("no wavefunction".to_string()),
                         (Some(_), Some(Err(kind))) => Err(format!("the file has no {kind} density matrix")),
-                        (Some(wfn), natural) => density_surface(wfn, *spin_density, *grid_spacing_bohr, *box_padding_bohr, natural.and_then(Result::ok), self.orbital_colors),
+                        (Some(wfn), natural) => match (&part, cells) {
+                            (Some(part), Some(Some(Ok(cells)))) => {
+                                density_surface(wfn, *spin_density, *grid_spacing_bohr, *box_padding_bohr, natural.and_then(Result::ok), Some((&cells, part, scheme.as_str())), self.orbital_colors)
+                            }
+                            (Some(_), Some(Some(Err(err)))) => Err(format!("the atomic weights can't be used: {err}")),
+                            (Some(_), _) => Err("its atomic weights need the APOST-3D results of real-space atoms".to_string()),
+                            (None, _) => density_surface(wfn, *spin_density, *grid_spacing_bohr, *box_padding_bohr, natural.and_then(Result::ok), None, self.orbital_colors),
+                        },
                     };
                     match generated {
                         Ok(mut surface) => {
