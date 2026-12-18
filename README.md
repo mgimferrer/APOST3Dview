@@ -28,7 +28,7 @@ To build APOST-3Dview from source, see [BUILDING.md](BUILDING.md).
 
 APOST-3Dview doesn't have its own publication yet. Until it does, if you use it in your work, please cite the APOST-3D paper:
 
-* P. Salvador, E. Ramos-Cordoba, M. Montilla, L. Pujal and M. Gimferrer, *APOST-3D: Chemical concepts from wave function analysis*, **J. Chem. Phys.**, **2024**, 160, 172502
+* P. Salvador, E. Ramos-Cordoba, M. Montilla, L. Pujal and M. Gimferrer, *APOST-3D: Chemical concepts from wavefunction analysis*, **J. Chem. Phys.**, **2024**, 160, 172502
   DOI: [10.1063/5.0206187](https://doi.org/10.1063/5.0206187)
 
 The `CITATION.cff` file in this repository keeps GitHub's "Cite this repository" button up to date.

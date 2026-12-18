@@ -57,13 +57,13 @@ While something is selected, the **Molecule** window shows what can be done with
 
 - **Hide selected** hides the selected atoms and bonds.
 - With two atoms selected: **Create bond** if they aren't bonded (for a contact too long to be found automatically), or **Hide bond** if they are.
-- With two to four atoms selected: **Add measurement** (below).
+- With two to four atoms selected: **Add distance**, **Add angle** or **Add dihedral** (below). With one atom selected, a line says how many more to click.
 - With bonds selected: **Solid**, or **Dashed (TS)** for a bond forming or breaking in a transition state.
 - **Clear (Esc)** clears the selection.
 
 ## Measuring
 
-Select two atoms for a distance, three for an angle, or four for a dihedral, in that order (the angle is at the second atom, the dihedral is about the bond between the second and the third). Then click **Add measurement** in the **Molecule** window, or **Add distance**, **Add angle** or **Add dihedral** in the **Measure** window.
+Select two atoms for a distance, three for an angle, or four for a dihedral, in that order (the angle is at the second atom, the dihedral is about the bond between the second and the third). Then click **Add distance**, **Add angle** or **Add dihedral**, in the **Molecule** window or in the **Measure** window. A measurement already made (the same atoms, in either order) is not added again: the button reads **Already measured** and its row is highlighted in the **Measure** window.
 
 <img class="window" src="images/measure-window.png" alt="The Measure window with a distance and an angle">
 

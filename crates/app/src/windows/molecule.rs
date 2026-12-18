@@ -272,6 +272,9 @@ impl App {
         // What is selected is named in the status bar; this lists what can
         // be done with it.
         ui.label(RichText::new("With the selection").strong());
+        if atoms.len() == 1 && bonds == 0 {
+            ui.label(RichText::new("To measure: click 1 more atom for a distance, 2 for an angle, 3 for a dihedral.").small().weak());
+        }
 
         ui.horizontal_wrapped(|ui| {
             if ui.button("Hide selected").clicked() {
@@ -310,9 +313,14 @@ impl App {
                     }
                 }
             }
-            if (2..=4).contains(&atoms.len()) && ui.button("Add measurement").on_hover_text("Add this distance, angle or dihedral to the Measure window").clicked() {
-                self.add_measurement_from_selection();
-                self.open_window(ToolWindow::Measure);
+            if (2..=4).contains(&atoms.len()) {
+                let text = self.measurement_button_text(active);
+                let already = self.measured_already(active).is_some();
+                let hover = if already { "This one is already in the Measure window" } else { "Measure it: 2 atoms a distance, 3 an angle, 4 a dihedral, in the order clicked" };
+                if ui.add_enabled(!already, egui::Button::new(text)).on_hover_text(hover).on_disabled_hover_text(hover).clicked() {
+                    self.add_measurement_from_selection();
+                    self.open_window(ToolWindow::Measure);
+                }
             }
             if ui.button("Clear (Esc)").clicked() {
                 self.clear_selection();

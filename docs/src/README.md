@@ -25,8 +25,10 @@ APOST-3Dview is a sister project of APOST-3D with its own code (written in Rust)
 
 ## Citing APOST-3Dview
 
-APOST-3Dview doesn't have its own publication yet. Until it does, please cite the APOST-3D paper if you use it in your work:
+If you use APOST-3Dview in published work, please cite the program and APOST-3D. The **Cite** button, next to **About** in the toolbar, shows both references, each with **Copy citation** and **Copy BibTeX** (or **Copy both as BibTeX**):
 
-> P. Salvador, E. Ramos-Cordoba, M. Montilla, L. Pujal and M. Gimferrer, *APOST-3D: Chemical concepts from wave function analysis*, J. Chem. Phys. 2024, 160, 172502. DOI: [10.1063/5.0206187](https://doi.org/10.1063/5.0206187)
+> M. Gimferrer, APOST-3Dview (the version you used), https://github.com/mgimferrer/APOST3Dview. Its article is in review: once it is published, it is the reference to cite.
+>
+> P. Salvador, E. Ramos-Cordoba, M. Montilla, L. Pujal and M. Gimferrer, *APOST-3D: Chemical concepts from wavefunction analysis*, J. Chem. Phys. 2024, 160, 172502. DOI: [10.1063/5.0206187](https://doi.org/10.1063/5.0206187)
 
-The same is in the program's **About** window.
+Please also cite the methods behind each analysis you used (the atomic definition, EOS, OSLO, IQA, local spin...): they are listed in [APOST-3D's documentation](https://apost3d.readthedocs.io/en/latest/citations.html), and APOST-3D's text report prints them at the top.

@@ -98,6 +98,8 @@ pub struct App {
     /// The tool windows open (`windows/mod.rs`).
     pub(crate) open_windows: std::collections::BTreeSet<crate::windows::ToolWindow>,
     pub(crate) show_about: bool,
+    /// The Cite window (toolbar, next to About).
+    pub(crate) show_cite: bool,
 
     pub(crate) coordinate_unit: LengthUnit,
     pub(crate) coordinate_format: CoordinateFormat,
@@ -252,6 +254,7 @@ impl App {
             render_state,
             open_windows: [ToolWindow::Molecule].into(),
             show_about: false,
+            show_cite: false,
             coordinate_unit: LengthUnit::Angstrom,
             coordinate_format: CoordinateFormat::AtomicNumberTable,
             measurement_style: MeasurementStyle::default(),
@@ -687,6 +690,9 @@ impl App {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.selectable_label(self.show_about, "About").clicked() {
                         self.show_about = !self.show_about;
+                    }
+                    if ui.selectable_label(self.show_cite, "Cite").on_hover_text("How to cite APOST-3Dview, with BibTeX").clicked() {
+                        self.show_cite = !self.show_cite;
                     }
                     if self.windows_out_of_column() && ui.button("Arrange windows").on_hover_text("Put the windows you moved back in the column on the right").clicked() {
                         self.arrange_windows();

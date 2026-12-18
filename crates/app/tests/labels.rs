@@ -27,7 +27,8 @@ fn measurements_are_always_shown() {
     for atoms in [&[0, 1][..], &[0, 2], &[1, 0, 2], &[2, 0, 3]] {
         harness.state_mut().select_atoms(atoms);
         harness.run_steps(2);
-        harness.get_by_label("Add measurement").click_accesskit();
+        let add = ["Add distance", "Add angle"][atoms.len() - 2];
+        harness.query_all_by_label(add).next().expect(add).click_accesskit();
         harness.run_steps(2);
     }
     let labels = harness.state().placed_labels(SIZE.0, SIZE.1);

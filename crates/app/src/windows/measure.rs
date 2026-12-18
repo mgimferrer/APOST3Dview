@@ -13,12 +13,38 @@ impl App {
     /// Adds the measurement the current selection defines: 2 atoms a
     /// distance, 3 an angle, 4 a dihedral, in click order. The selection
     /// is kept, as after any other action on it.
+    /// A measurement already made, the same atoms in either order, is not
+    /// added again: a message says so.
     pub(crate) fn add_measurement_from_selection(&mut self) {
         let Some(active) = self.active_structure else { return };
         let picks = self.structures[active].selected_atoms.clone();
-        if let Some(kind) = MeasurementKind::from_picks(&picks) {
-            self.structures[active].measurements.push(Measurement { kind, label_offset: egui::Vec2::ZERO });
-            self.rebuild_measurements();
+        let Some(kind) = MeasurementKind::from_picks(&picks) else { return };
+        if self.measured_already(active).is_some() {
+            let atoms = format_measurement_atoms(&self.structures[active].molecule, kind);
+            self.show_status(format!("This {} is already measured ({atoms})", kind.noun()));
+            return;
+        }
+        self.structures[active].measurements.push(Measurement { kind, label_offset: egui::Vec2::ZERO });
+        self.rebuild_measurements();
+    }
+
+    /// The measurement the selection defines, if it is already made: its
+    /// place in the structure's list.
+    pub(crate) fn measured_already(&self, active: usize) -> Option<usize> {
+        let structure = self.structures.get(active)?;
+        let kind = MeasurementKind::from_picks(&structure.selected_atoms)?;
+        structure.measurements.iter().position(|m| m.kind.same_as(&kind))
+    }
+
+    /// The button that adds the selection's measurement: "Add distance",
+    /// "Add angle", "Add dihedral", or "Already measured".
+    pub(crate) fn measurement_button_text(&self, active: usize) -> String {
+        match MeasurementKind::from_picks(&self.structures[active].selected_atoms) {
+            Some(_) if self.measured_already(active).is_some() => "Already measured".to_string(),
+            Some(MeasurementKind::Distance(..)) => "Add distance".to_string(),
+            Some(MeasurementKind::Angle(..)) => "Add angle".to_string(),
+            Some(MeasurementKind::Dihedral(..)) => "Add dihedral".to_string(),
+            None => "Add".to_string(),
         }
     }
 
@@ -38,14 +64,10 @@ impl App {
                     .map(|&i| crate::names::atom_name(&self.structures[active].molecule.atomic_numbers, i))
                     .collect::<Vec<_>>()
                     .join(", ");
-                let what = match picks.len() {
-                    2 => "Add distance",
-                    3 => "Add angle",
-                    4 => "Add dihedral",
-                    _ => "Add",
-                };
+                let what = self.measurement_button_text(active);
+                let already = self.measured_already(active);
                 ui.horizontal(|ui| {
-                    if ui.add_enabled((2..=4).contains(&picks.len()), egui::Button::new(what)).clicked() {
+                    if ui.add_enabled((2..=4).contains(&picks.len()) && already.is_none(), egui::Button::new(what)).clicked() {
                         self.add_measurement_from_selection();
                     }
                     if picks.is_empty() {
@@ -66,7 +88,13 @@ impl App {
                         let atoms = format_measurement_atoms(&self.structures[active].molecule, measurement.kind);
                         let text = format_measurement(measurement.kind, value, self.coordinate_unit, self.measurement_style.decimal_places);
                         ui.horizontal(|ui| {
-                            ui.label(format!("{atoms}: {text}"));
+                            let row = format!("{atoms}: {text}");
+                            // The selection's measurement, when already made.
+                            if already == Some(index) {
+                                ui.label(RichText::new(row).strong().background_color(ui.visuals().selection.bg_fill));
+                            } else {
+                                ui.label(row);
+                            }
                             if ui.small_button("\u{d7}").clicked() {
                                 remove_index = Some(index);
                             }

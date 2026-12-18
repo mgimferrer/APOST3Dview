@@ -12,7 +12,7 @@ repository-code: "https://github.com/mgimferrer/APOST3Dview"
 license: "GPL-3.0"
 preferred-citation:
   type: article
-  title: "APOST-3D: Chemical concepts from wave function analysis"
+  title: "APOST-3D: Chemical concepts from wavefunction analysis"
   authors:
     - family-names: "Salvador"
       given-names: "P."

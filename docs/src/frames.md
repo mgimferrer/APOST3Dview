@@ -14,7 +14,7 @@ The Frames window opens with such a file. It says how many frames there are, and
 
 While the structure shown has frames, a bar along the bottom of the window plays them. Its buttons go to the first frame, the previous one, play or pause (**▶ Play**), the next frame and the last one. The slider goes to any frame, and the text beside it says where you are ("Frame 12 of 22"). <kbd>,</kbd> and <kbd>.</kbd> step one frame back and on.
 
-Everything you set on the structure stays as the frames change: hidden atoms, labels, the style, the selection and measurements. A measurement shows its value in the frame shown, so measuring the bond that forms (select the two atoms, **Add measurement**) lets you watch it shrink along the path.
+Everything you set on the structure stays as the frames change: hidden atoms, labels, the style, the selection and measurements. A measurement shows its value in the frame shown, so measuring the bond that forms (select the two atoms, **Add distance**) lets you watch it shrink along the path.
 
 Bonds are worked out from the distances in each frame. A bond that forms grows in, and a bond that breaks thins out, over a short range of distances just beyond the usual bonding distance, rather than appearing or vanishing at once. Near a transition state an atom on the move can be far enough from both partners that neither bond is drawn. Bonds you hide or draw dashed (**Dashed (TS)**) keep that in every frame, and a bond you create with **Create bond** is drawn in every frame.
 

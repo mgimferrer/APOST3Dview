@@ -114,6 +114,7 @@ impl App {
         self.show_figure_preview_window(ctx);
         self.show_coordinates_window(ctx);
         self.show_about_window(ctx);
+        self.show_cite_window(ctx);
         self.show_features_window(ctx);
     }
 }

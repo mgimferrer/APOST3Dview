@@ -251,9 +251,16 @@ fn a_selection_can_be_measured_from_the_molecule_window() {
     harness.get_by_label("2  CH3   C1, H3, H4, H5").click_accesskit();
     harness.run_steps(2);
     harness.get_by_label("Selected: C1, H3, H4, H5");
-    harness.get_by_label("Add measurement").click_accesskit();
+    harness.query_all_by_label("Add dihedral").next().expect("the Molecule window's button").click_accesskit();
     harness.run_steps(3);
     harness.get_by_label_contains("C1-H3-H4-H5: ");
+    // The same dihedral, read backwards, isn't added twice: both windows say
+    // so, and the list keeps one.
+    harness.state_mut().select_atoms(&[4, 3, 2, 0]);
+    harness.run_steps(3);
+    assert!(harness.query_all_by_label("Add dihedral").next().is_none());
+    assert_eq!(harness.query_all_by_label("Already measured").count(), 2, "Molecule and Measure windows");
+    assert_eq!(harness.query_all_by_label_contains(": ").filter(|n| format!("{n:?}").contains("C1-H3-H4-H5")).count(), 1);
 }
 
 /// Asking for a window again (toolbar button or a link in the Molecule
@@ -399,4 +406,22 @@ fn scrolling_over_a_window_does_not_zoom_the_molecule() {
     let view = egui::pos2(window.min.x * 0.4, window.center().y);
     scroll_at(&mut harness, view, 3);
     assert_ne!(distance(&harness), start, "scrolling over the molecule didn't zoom");
+}
+
+/// The Cite button (next to About) shows what to cite, with buttons to copy
+/// each reference as text or BibTeX, and the link to the methods' papers.
+#[test]
+fn the_cite_window_gives_the_references_and_their_bibtex() {
+    let mut harness = app_with(vec![]);
+    harness.run_steps(3);
+    harness.get_by_label("Cite").click_accesskit();
+    harness.run_steps(3);
+    harness.get_by_label("If you use APOST-3Dview in published work, please cite:");
+    harness.get_by_label_contains("APOST-3D: Chemical concepts from wavefunction analysis");
+    assert_eq!(harness.query_all_by_label("Copy BibTeX").count(), 2);
+    assert_eq!(harness.query_all_by_label("Copy citation").count(), 2);
+    harness.get_by_label("Citations in APOST-3D's documentation");
+    harness.query_all_by_label("Copy BibTeX").nth(1).unwrap().click_accesskit();
+    harness.run_steps(2);
+    assert!(toasts(&harness).iter().any(|t| t == "The APOST-3D BibTeX entry copied"), "{:?}", toasts(&harness));
 }

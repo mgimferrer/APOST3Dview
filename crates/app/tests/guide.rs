@@ -247,7 +247,7 @@ fn looking_at_a_molecule() {
     frame(&mut guide, 0.6, 0.2, 1.5);
     guide.state_mut().select_atoms(&[0, 1]);
     guide.run_steps(3);
-    for label in ["With the selection", "Hide selected", "Hide bond", "Add measurement", "Clear (Esc)", "Selected bonds:"] {
+    for label in ["With the selection", "Hide selected", "Hide bond", "Add distance", "Clear (Esc)", "Selected bonds:"] {
         if label == "Selected bonds:" {
             continue;
         }
@@ -256,7 +256,7 @@ fn looking_at_a_molecule() {
     sees_text(&guide, "Selected: C1, F2");
     settle(&mut guide);
     snap_tool_window(&mut guide, "molecule-window", "Molecule");
-    click(&mut guide, "Add measurement");
+    click(&mut guide, "Add distance");
     guide.state_mut().select_atoms(&[1, 0, 2]);
     guide.run_steps(3);
     click(&mut guide, "Add angle");
@@ -284,7 +284,7 @@ fn reaction_path() {
     // The forming N-C bond, measured.
     guide.state_mut().select_atoms(&[11, 1]);
     guide.run_steps(3);
-    click(&mut guide, "Add measurement");
+    click(&mut guide, "Add distance");
     guide.state_mut().select_atoms(&[]);
     click(&mut guide, "\u{23ed}");
     sees(&guide, "Frame 22 of 22");

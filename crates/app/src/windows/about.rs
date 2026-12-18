@@ -29,22 +29,9 @@ impl App {
                     ui.add_space(8.0);
                     ui.separator();
                     ui.add_space(8.0);
-                    ui.label(
-                        egui::RichText::new(
-                            "APOST-3Dview does not yet have its own dedicated publication. \
-                             If you use it, please cite the APOST-3D paper:",
-                        )
-                        .small(),
-                    );
-                    ui.label(
-                        egui::RichText::new(
-                            "P. Salvador, E. Ramos-Cordoba, M. Montilla, L. Pujal and \
-                             M. Gimferrer, J. Chem. Phys., 2024, 160, 172502",
-                        )
-                        .small()
-                        .italics(),
-                    );
-                    ui.hyperlink_to("DOI: 10.1063/5.0206187", "https://doi.org/10.1063/5.0206187");
+                    if ui.button("How to cite APOST-3Dview...").on_hover_text("The references to cite, as text or BibTeX").clicked() {
+                        self.show_cite = true;
+                    }
                     ui.add_space(6.0);
                     ui.label(
                         egui::RichText::new("Figure captions use the Arimo font, by the Arimo Project Authors, under the SIL Open Font License 1.1, whose text comes with the program as Arimo-OFL.txt.")

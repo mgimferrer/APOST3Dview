@@ -2,6 +2,7 @@
 //! what they share (`ToolWindow`).
 
 mod about;
+pub mod cite;
 mod apost;
 mod apost_enpart;
 mod apost_input;

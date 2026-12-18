@@ -88,7 +88,7 @@ fn per_atom_settings_survive_and_a_moved_folder_still_opens() {
     // Select the CH3 fragment, measure it, then hide it; fragment colors off.
     first.get_by_label("2  CH3   C1, H3, H4, H5").click_accesskit();
     first.run_steps(2);
-    first.get_by_label("Add measurement").click_accesskit();
+    first.query_all_by_label("Add dihedral").next().expect("Add dihedral").click_accesskit();
     first.run_steps(2);
     first.get_by_label("Hide selected").click_accesskit();
     first.run_steps(2);

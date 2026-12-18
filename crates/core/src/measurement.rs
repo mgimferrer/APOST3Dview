@@ -22,6 +22,23 @@ impl MeasurementKind {
         }
     }
 
+    /// Whether `other` measures the same thing: the same atoms in the same
+    /// order or read backwards (O1-H2 is H2-O1; an angle or a dihedral read
+    /// from its other end is the same angle or dihedral).
+    pub fn same_as(&self, other: &Self) -> bool {
+        let (mine, theirs) = (self.atoms(), other.atoms());
+        mine == theirs || mine.iter().rev().eq(theirs.iter())
+    }
+
+    /// "distance", "angle" or "dihedral".
+    pub fn noun(&self) -> &'static str {
+        match self {
+            Self::Distance(..) => "distance",
+            Self::Angle(..) => "angle",
+            Self::Dihedral(..) => "dihedral",
+        }
+    }
+
     /// Atom pairs to draw a dashed line along — one segment for a
     /// distance, two for an angle's arms, three for a dihedral's path.
     pub fn segments(&self) -> Vec<(usize, usize)> {
@@ -119,5 +136,20 @@ mod tests {
         let counter = molecule(&[Vec3::new(0.0, 1.0, 0.0), Vec3::ZERO, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 1.0)]);
         let angle = measure(&counter, MeasurementKind::Dihedral(0, 1, 2, 3));
         assert!((angle + 90.0).abs() < 1e-4, "expected -90, got {angle}");
+    }
+}
+
+#[cfg(test)]
+mod same_tests {
+    use super::MeasurementKind::*;
+
+    #[test]
+    fn a_measurement_read_backwards_is_the_same() {
+        assert!(Distance(1, 2).same_as(&Distance(2, 1)));
+        assert!(Angle(1, 2, 3).same_as(&Angle(3, 2, 1)));
+        assert!(!Angle(1, 2, 3).same_as(&Angle(2, 1, 3)));
+        assert!(Dihedral(1, 2, 3, 4).same_as(&Dihedral(4, 3, 2, 1)));
+        assert!(!Dihedral(1, 2, 3, 4).same_as(&Dihedral(1, 3, 2, 4)));
+        assert!(!Distance(1, 2).same_as(&Angle(1, 2, 3)));
     }
 }
