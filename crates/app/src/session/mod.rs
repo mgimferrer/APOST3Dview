@@ -262,6 +262,16 @@ pub const SESSION_DUMP_VAR: &str = "APOST3DVIEW_SESSION_DUMP";
 /// Writes `text` to the dump folder (see `SESSION_DUMP_VAR`), without what
 /// differs from run to run: absolute paths, and the test runner's process
 /// id and temporary folder in the paths.
+/// If a TOML string value (`"..."`, as written) is a full path, on any
+/// system (`/Users/...`, `C:\\...`, `\\\\?\\D:\\...`), the file's name.
+fn full_path(value: &str) -> Option<String> {
+    let text: String = toml::from_str::<toml::Table>(&format!("v = {value}")).ok()?.get("v")?.as_str()?.to_string();
+    let bytes = text.as_bytes();
+    let drive = bytes.len() > 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && (bytes[2] == b'\\' || bytes[2] == b'/');
+    let absolute = text.starts_with('/') || text.starts_with('\\') || drive;
+    absolute.then(|| text.rsplit(['/', '\\']).next().unwrap_or_default().to_string())
+}
+
 /// The iTXt keyword under which an exported PNG carries its session.
 pub(crate) const PICTURE_SESSION_KEY: &str = "apost3dview-session";
 
@@ -601,6 +611,10 @@ impl App {
                 .map(|line| match line.split_once(" = ") {
                     // Every full path is a `..._absolute = "..."` line: emptied.
                     Some((key, value)) if key.trim_end().ends_with("absolute") && value.starts_with('"') => format!("{key} = \"\""),
+                    // A full path written where a relative one was wanted
+                    // (no relative path exists, as between two drives on
+                    // Windows): the file's name only.
+                    Some((key, value)) if value.starts_with('"') && full_path(value).is_some() => format!("{key} = \"{}\"", full_path(value).unwrap()),
                     // A relative one through the root: the file's name only.
                     Some((key, value)) if value.starts_with("\"../") => {
                         let relative = value.trim_matches('"');
@@ -804,7 +818,17 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::relative_path;
+    use super::{full_path, relative_path};
+
+    #[test]
+    fn full_paths_of_any_system_are_recognized() {
+        assert_eq!(full_path("\"/Users/someone/job.fchk\"").as_deref(), Some("job.fchk"));
+        assert_eq!(full_path("'C:\\Users\\someone\\job.fchk'").as_deref(), Some("job.fchk"));
+        assert_eq!(full_path("\"D:\\\\a\\\\job.fchk\"").as_deref(), Some("job.fchk"));
+        assert_eq!(full_path("'\\\\?\\D:\\a\\job.fchk'").as_deref(), Some("job.fchk"));
+        assert_eq!(full_path("\"../data/job.fchk\"").as_deref(), None);
+        assert_eq!(full_path("\"job.fchk\"").as_deref(), None);
+    }
     use std::path::Path;
 
     #[test]
