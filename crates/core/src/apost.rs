@@ -555,9 +555,6 @@ pub struct EfoChannel {
     pub beta_orbitals: bool,
     /// The largest occupation an EFO can have: 1 per spin, 2 when paired.
     pub full: f64,
-    /// "gross", or "net" when the file has only those (orthogonal bases,
-    /// where they are the same).
-    pub occupation_kind: &'static str,
     pub efos: Vec<EfoPoint>,
     pub reliability_percent: Option<f64>,
     pub frontier: Option<FrontierEfos>,
@@ -702,8 +699,9 @@ impl ApostResults {
         let names: &[&str] = if analysis == "geos" { &["paired", "unpaired"] } else { &["alpha", "beta"] };
         let column = |table: &Value, key: &str| -> Vec<Value> { table.pointer(&format!("/data/{key}")).and_then(|v| v.as_array()).cloned().unwrap_or_default() };
         let points = |table: &Value, negative: bool| -> Vec<EfoPoint> {
-            // Gross occupations; with an orthogonal basis (Löwdin, NAO) only
-            // the net ones are written, and they are the same.
+            // Gross occupations; where only the net ones are written
+            // (Löwdin, NAO, IAO, QTAIM: atoms that don't overlap) they are
+            // the gross ones.
             let gross = if table.pointer("/data/gross").is_some() { column(table, "gross") } else { column(table, "net") };
             let (fragments, electrons, fchk, fit) = (column(table, "fragments"), column(table, "electrons"), column(table, "fchk_column"), column(table, "fit_percent"));
             (0..gross.len())
@@ -743,7 +741,6 @@ impl ApostResults {
                 continue;
             }
             channels.push(EfoChannel {
-                occupation_kind: if table.pointer("/data/gross").is_some() { "gross" } else { "net" },
                 name: name.to_string(),
                 beta_orbitals: table.get("fchk_orbitals").and_then(|v| v.as_str()) == Some("beta"),
                 full: if name == "paired" { 2.0 } else { 1.0 },

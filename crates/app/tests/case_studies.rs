@@ -862,6 +862,17 @@ fn generate_scf_in_order(harness: &mut egui_kittest::Harness<'static, apost3dvie
     }
 }
 
+/// Fig. 3c (revision): the EOS occupation diagram of [Fe(CO)6]2+, as the
+/// APOST-3D window saves it (PNG at 600 DPI), from the same run.
+#[test]
+fn carbonyl_occupation_diagram() {
+    let (Some(dir), Some(out)) = (case_studies(), figures_dir()) else { return };
+    let harness = app_with(vec![dir.join("FeCO6/FeCO6-EOS.apost.json")]);
+    let (w, h, pixels) = harness.state().occupation_diagram_image(600.0 / 72.0).expect("the EOS diagram");
+    image::RgbaImage::from_raw(w, h, pixels).unwrap().save(out.join("feco6-occupations.png")).unwrap();
+    std::fs::write(out.join("feco6-occupations.svg"), harness.state().occupation_diagram_svg().unwrap()).unwrap();
+}
+
 #[test]
 fn carbonyl_efos() {
     let (Some(dir), Some(out)) = (case_studies(), figures_dir()) else { return };
