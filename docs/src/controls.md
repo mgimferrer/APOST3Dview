@@ -24,8 +24,6 @@ Only while the [Build window](building.md) is open. Closing it gives every key a
 
 | To | Do |
 |---|---|
-| Undo the last edit | <kbd>Cmd</kbd>+<kbd>Z</kbd> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), or **Undo** |
-| Redo | <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>), or **Redo** |
 | Delete the selected atoms | <kbd>Delete</kbd> (or <kbd>Backspace</kbd>), or **Delete selected atoms** |
 | Delete the selected bonds (no atoms selected) | <kbd>Delete</kbd> (or <kbd>Backspace</kbd>), or **Delete the bond** |
 | Set a distance, angle or dihedral | Select 2, 3 or 4 atoms, type the value, <kbd>Enter</kbd> or **Set** |
@@ -72,4 +70,6 @@ These keys do nothing while you are typing in a text field.
 |---|---|
 | Open files | <kbd>Cmd</kbd>+<kbd>O</kbd> (<kbd>Ctrl</kbd>+<kbd>O</kbd> on Windows and Linux), or drag them onto the window |
 | Save the session | <kbd>Cmd</kbd>+<kbd>S</kbd> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) |
+| Undo the last action (an edit in Build, or any other) | <kbd>Cmd</kbd>+<kbd>Z</kbd> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), or **Undo** in the History or Build window |
+| Redo | <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>, or <kbd>Ctrl</kbd>+<kbd>Y</kbd>), or **Redo** |
 | Add a fragment to the selection (Fragments list) | <kbd>Cmd</kbd>-click (<kbd>Ctrl</kbd>-click) |

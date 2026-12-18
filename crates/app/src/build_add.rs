@@ -649,7 +649,7 @@ impl App {
         let Ok(start) = place(&empty, &[], &fragment, Site::Free(Vec3::ZERO), View::default()) else { return };
         let name = self.unused_structure_name("new molecule");
         let mut structure = LoadedStructure::new(name.clone(), start.molecule, None);
-        structure.build = Some(StructureBuild { from: None, saved: false, undo: Vec::new(), redo: Vec::new() });
+        structure.build = Some(StructureBuild { from: None, saved: false, edits: 0 });
         self.structures.push(structure);
         self.set_active(self.structures.len() - 1);
         self.show_status(format!("{name}: add to it with the Add section"));
@@ -900,7 +900,7 @@ impl App {
 
     /// How many edits the active copy can undo.
     pub fn undo_steps(&self) -> usize {
-        self.active_structure.and_then(|i| self.structures.get(i)).and_then(|s| s.build.as_ref()).map_or(0, |b| b.undo.len())
+        self.active_structure.and_then(|i| self.structures.get(i)).and_then(|s| s.build.as_ref()).map_or(0, |b| b.edits)
     }
 
     /// Types the name for "Save selection as a group".
@@ -917,7 +917,7 @@ impl App {
     /// orders kept): for tests and pictures.
     pub fn add_built_molecule(&mut self, label: &str, molecule: Molecule) {
         let mut structure = LoadedStructure::new(label.to_string(), molecule, None);
-        structure.build = Some(StructureBuild { from: None, saved: false, undo: Vec::new(), redo: Vec::new() });
+        structure.build = Some(StructureBuild { from: None, saved: false, edits: 0 });
         self.structures.push(structure);
         self.set_active(self.structures.len() - 1);
     }

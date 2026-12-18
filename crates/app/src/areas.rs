@@ -111,6 +111,7 @@ impl App {
         self.show_apost_window(ctx);
         self.show_appearance_window(ctx);
         self.show_export_window(ctx);
+        self.show_history_window(ctx);
         self.show_figure_preview_window(ctx);
         self.show_coordinates_window(ctx);
         self.show_about_window(ctx);

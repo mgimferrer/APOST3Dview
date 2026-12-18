@@ -220,10 +220,13 @@ pub(crate) fn density_settings(spin: bool, pair: OrbitalColors) -> SurfaceSettin
 }
 
 pub(crate) struct Surface {
+    /// Stays with the surface (and its copies kept by the history).
+    pub(crate) uid: u64,
     /// "H2O-HOMO.cube", "HOMO", "MO 12 (beta)", ...
     pub(crate) label: String,
     pub(crate) source: SurfaceSource,
-    pub(crate) grid: ScalarGrid,
+    /// Shared with the history's copies of the surface, never changed.
+    pub(crate) grid: std::sync::Arc<ScalarGrid>,
     pub(crate) visible: bool,
     pub(crate) settings: SurfaceSettings,
     /// For an analysis orbital: its fragments' atoms and colors, to color
@@ -267,9 +270,10 @@ fn reaches_edge(grid: &ScalarGrid, isovalue: f32, both_signs: bool) -> bool {
 impl Surface {
     pub(crate) fn new(label: String, grid: ScalarGrid, settings: SurfaceSettings, source: SurfaceSource) -> Self {
         Self {
+            uid: crate::state::next_uid(),
             label,
             source,
-            grid,
+            grid: std::sync::Arc::new(grid),
             visible: false,
             settings,
             fragment_tint: None,
@@ -280,6 +284,28 @@ impl Surface {
             extracted_with: None,
             reaches_edge: false,
             potential: None,
+            potential_pending: None,
+        }
+    }
+
+    /// A copy for the history: the same surface (its grid shared, its
+    /// meshes made again when it is drawn).
+    pub(crate) fn history_copy(&self) -> Surface {
+        Surface {
+            uid: self.uid,
+            label: self.label.clone(),
+            source: self.source.clone(),
+            grid: self.grid.clone(),
+            visible: self.visible,
+            settings: self.settings,
+            fragment_tint: self.fragment_tint.clone(),
+            note: self.note.clone(),
+            caption_facts: self.caption_facts.clone(),
+            positive: None,
+            negative: None,
+            extracted_with: None,
+            reaches_edge: self.reaches_edge,
+            potential: self.potential.clone(),
             potential_pending: None,
         }
     }

@@ -15,7 +15,7 @@ use crate::results::ApostAttachment;
 /// A committed distance/angle/dihedral, with a screen-space label position
 /// the user can drag away from the default (the involved atoms' centroid)
 /// — for composing publication images without labels overlapping.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct Measurement {
     pub(crate) kind: MeasurementKind,
     pub(crate) label_offset: egui::Vec2,
@@ -23,6 +23,7 @@ pub(crate) struct Measurement {
 
 /// Shared across every measurement/structure — tune once, applies
 /// everywhere, same reasoning as the Appearance settings.
+#[derive(Clone, PartialEq)]
 pub(crate) struct MeasurementStyle {
     pub(crate) font_size: f32,
     pub(crate) decimal_places: usize,
@@ -63,6 +64,7 @@ pub(crate) enum AtomLabelMode {
 /// Separate from it rather than reusing it — different typical needs (an
 /// atom label sits on top of a CPK-colored sphere rather than on empty
 /// space, so it usually wants a smaller size and its own contrast choice).
+#[derive(Clone, PartialEq)]
 pub(crate) struct AtomLabelStyle {
     /// Label height as a fraction of the atom's own rendered radius. A
     /// real world-space size (not a screen-pixel one) so labels are true
@@ -85,6 +87,9 @@ impl Default for AtomLabelStyle {
 /// (material, AO, ...): that stays a single value shared across every
 /// structure, so tuning it once applies everywhere.
 pub(crate) struct LoadedStructure {
+    /// Stays with the structure while the program runs (the history finds
+    /// it by this, wherever it is in the list).
+    pub(crate) uid: u64,
     pub(crate) label: String,
     pub(crate) molecule: Molecule,
     /// The file this structure was opened from, if any — used e.g. to
@@ -190,11 +195,18 @@ pub(crate) struct StructureApost {
     pub(crate) input_draft: Option<crate::input_generator::InputDraft>,
 }
 
+/// A number not given to any structure or surface before, in this run.
+pub(crate) fn next_uid() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 impl LoadedStructure {
     pub(crate) fn new(label: String, molecule: Molecule, source_path: Option<PathBuf>) -> Self {
         let bond_styles = vec![BondVisualStyle::Single; molecule.bonds.len()];
         let perceived_bonds = molecule.bonds.len();
         Self {
+            uid: next_uid(),
             label,
             molecule,
             source_path,

@@ -268,6 +268,33 @@ fn looking_at_a_molecule() {
     snap_figure(&mut guide, "molecule-measurements", 1200, 750);
 }
 
+/// "Undo and the History" (molecule.md): a few actions, listed in the
+/// History window, one undone (greyed, can be redone).
+#[test]
+fn undo_and_history() {
+    let mut guide = open(vec![example("CH3F-GEOS").join("CH3F-GEOS.fchk")]);
+    frame(&mut guide, 0.6, 0.2, 1.5);
+    click(&mut guide, "Element");
+    guide.state_mut().select_atoms(&[0, 1]);
+    guide.run_steps(3);
+    click(&mut guide, "Add distance");
+    guide.state_mut().select_atoms(&[2, 3]);
+    guide.run_steps(3);
+    click(&mut guide, "Hide selected");
+    guide.state_mut().select_atoms(&[]);
+    guide.run_steps(3);
+    click(&mut guide, "Sticks");
+    guide.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    guide.run_steps(4);
+    click(&mut guide, "History");
+    for label in ["Undo", "Redo", "Start", "Atom labels: element", "Added distance C1-F2", "Hid 2 atoms (H3, H4)", "Style: sticks"] {
+        sees(&guide, label);
+    }
+    assert_eq!(guide.state().history_texts().1, 3, "the style change undone");
+    settle(&mut guide);
+    snap_tool_window(&mut guide, "history-window", "History");
+}
+
 /// "Reaction paths and other frames": the example path, the N-C distance
 /// measured as it forms, between two frames, a kept view, the line-up
 /// choices and the GIF of the frames in the Export window.

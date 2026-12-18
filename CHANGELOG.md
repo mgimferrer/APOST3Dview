@@ -5,6 +5,7 @@ What changed in each version of APOST-3Dview, for its users. The newest version 
 ## Unreleased
 
 ### New
+- **Undo for every action, and a History list**: Cmd/Ctrl+Z undoes the last action (hiding atoms, a measurement, a surface and its settings, what the APOST-3D window shows, the look, an edit in Build, a structure opened or closed), Shift+Cmd/Ctrl+Z (or Ctrl+Y) redoes it; **History** in the toolbar lists them and goes back to any. The view and the selection are not actions. Build's Undo and Redo are the same.
 - **Values on chosen atoms or fragments**: in the APOST-3D window, **Values on:** **Chosen atoms** shows the values (charges, spins, populations...) of only the atoms you add from the selection, colored on their own scale; the same for fragments. Sessions keep them.
 - **A moved measurement keeps a line to what it measures**: a distance, angle or dihedral value dragged away is joined to its bond or arc by a thin line, as values beside their atoms are; **Put the labels back** in the Measure window returns them.
 - **Arcs for angles and dihedrals**: each angle is marked by a thin arc between its two bonds, each dihedral by an arc around its central bond, so it is clear which angle a value belongs to; angles at the same atom nest. On by default, **Arcs** in the Measure window turns them off, sessions keep the choice (older sessions reopen without them, as they were made).

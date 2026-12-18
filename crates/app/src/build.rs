@@ -17,9 +17,6 @@ use glam::Vec3;
 use crate::app::App;
 use crate::state::{LoadedStructure, Measurement};
 
-/// How many edits a copy can undo.
-pub(crate) const UNDO_LIMIT: usize = 200;
-
 /// The Build area's app-wide state: the window's fields.
 #[derive(Default)]
 pub(crate) struct BuildArea {
@@ -108,7 +105,6 @@ pub(crate) struct AtomDrag {
     grabbed: usize,
     atoms: Vec<usize>,
     kind: DragKind,
-    before: Snapshot,
     start: Vec<Vec3>,
     /// Where the pointer pressed, in points.
     origin: egui::Pos2,
@@ -123,47 +119,8 @@ pub(crate) struct StructureBuild {
     pub(crate) from: Option<PathBuf>,
     /// Saved as .xyz since the last edit (then `source_path` is that file).
     pub(crate) saved: bool,
-    pub(crate) undo: Vec<Snapshot>,
-    pub(crate) redo: Vec<Snapshot>,
-}
-
-/// Everything an edit can change in a structure.
-#[derive(Clone)]
-pub(crate) struct Snapshot {
-    molecule: Molecule,
-    hidden_atoms: std::collections::HashSet<usize>,
-    hidden_bonds: std::collections::HashSet<usize>,
-    bond_styles: Vec<BondVisualStyle>,
-    perceived_bonds: usize,
-    selected_atoms: Vec<usize>,
-    selected_bonds: Vec<usize>,
-    measurements: Vec<Measurement>,
-}
-
-impl Snapshot {
-    fn of(s: &LoadedStructure) -> Self {
-        Self {
-            molecule: s.molecule.clone(),
-            hidden_atoms: s.hidden_atoms.clone(),
-            hidden_bonds: s.hidden_bonds.clone(),
-            bond_styles: s.bond_styles.clone(),
-            perceived_bonds: s.perceived_bonds,
-            selected_atoms: s.selected_atoms.clone(),
-            selected_bonds: s.selected_bonds.clone(),
-            measurements: s.measurements.clone(),
-        }
-    }
-
-    fn restore(self, s: &mut LoadedStructure) {
-        s.molecule = self.molecule;
-        s.hidden_atoms = self.hidden_atoms;
-        s.hidden_bonds = self.hidden_bonds;
-        s.bond_styles = self.bond_styles;
-        s.perceived_bonds = self.perceived_bonds;
-        s.selected_atoms = self.selected_atoms;
-        s.selected_bonds = self.selected_bonds;
-        s.measurements = self.measurements;
-    }
+    /// Edits made in the copy (undo is the program's, `history.rs`).
+    pub(crate) edits: usize,
 }
 
 /// An edit computed on a structure, applied to its copy.
@@ -254,7 +211,7 @@ impl App {
         copy.selected_bonds = source.selected_bonds.clone();
         copy.measurements = source.measurements.clone();
         let from = source.build.as_ref().map_or_else(|| source.source_path.clone(), |b| b.from.clone());
-        copy.build = Some(StructureBuild { from, saved: false, undo: Vec::new(), redo: Vec::new() });
+        copy.build = Some(StructureBuild { from, saved: false, edits: 0 });
         self.insert_structure(index + 1, copy);
         self.set_active(index + 1);
         index + 1
@@ -300,17 +257,12 @@ impl App {
         let index = self.edit_target(active);
         let live = self.build.live_edit;
         let structure = &mut self.structures[index];
-        let before = Snapshot::of(structure);
         apply(structure, edited);
         let build = structure.build.as_mut().expect("an edit target is a copy");
         // A slider drag's later changes belong to its first step.
-        if !(live && !build.undo.is_empty()) {
-            build.undo.push(before);
+        if !(live && build.edits > 0) {
+            build.edits += 1;
         }
-        if build.undo.len() > UNDO_LIMIT {
-            build.undo.remove(0);
-        }
-        build.redo.clear();
         build.saved = false;
         self.after_edit();
         true
@@ -322,32 +274,6 @@ impl App {
         self.rebuild_highlights();
         self.rebuild_measurements();
         self.build.value_for = None;
-    }
-
-    /// Takes back the last edit of the active copy.
-    pub(crate) fn undo_edit(&mut self) {
-        let Some(structure) = self.active_structure.and_then(|i| self.structures.get_mut(i)) else { return };
-        let Some(build) = structure.build.as_mut() else { return };
-        let Some(previous) = build.undo.pop() else { return };
-        let now = Snapshot::of(structure);
-        previous.restore(structure);
-        let build = structure.build.as_mut().unwrap();
-        build.redo.push(now);
-        build.saved = false;
-        self.after_edit();
-    }
-
-    /// Makes again the last edit taken back.
-    pub(crate) fn redo_edit(&mut self) {
-        let Some(structure) = self.active_structure.and_then(|i| self.structures.get_mut(i)) else { return };
-        let Some(build) = structure.build.as_mut() else { return };
-        let Some(next) = build.redo.pop() else { return };
-        let now = Snapshot::of(structure);
-        next.restore(structure);
-        let build = structure.build.as_mut().unwrap();
-        build.undo.push(now);
-        build.saved = false;
-        self.after_edit();
     }
 
     /// A new copy of the active copy as it is now, made the active
@@ -409,17 +335,11 @@ impl App {
     }
 
     /// The Build window's keys, while it is open and no field has the
-    /// keyboard: undo, redo, delete the selected atoms (or bonds).
+    /// keyboard: delete the selected atoms (or bonds), and the rest below
+    /// (undo and redo are the program's, `history.rs`).
     pub(crate) fn handle_build_keys(&mut self, ctx: &egui::Context) {
         if !self.building() || ctx.egui_wants_keyboard_input() {
             return;
-        }
-        let redo = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z);
-        let undo = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Z);
-        if ctx.input_mut(|i| i.consume_shortcut(&redo)) {
-            self.redo_edit();
-        } else if ctx.input_mut(|i| i.consume_shortcut(&undo)) {
-            self.undo_edit();
         }
         // Tab, Shift+Tab: the next (previous) way a ligand goes on the
         // metal pointed at.
@@ -664,7 +584,6 @@ impl App {
             grabbed: atom,
             atoms,
             kind,
-            before: Snapshot::of(structure),
             start: structure.molecule.positions.clone(),
             origin,
             text: String::new(),
@@ -730,11 +649,7 @@ impl App {
             return;
         }
         if let Some(build) = structure.build.as_mut() {
-            build.undo.push(drag.before);
-            if build.undo.len() > UNDO_LIMIT {
-                build.undo.remove(0);
-            }
-            build.redo.clear();
+            build.edits += 1;
             build.saved = false;
         }
         self.build.value_for = None;

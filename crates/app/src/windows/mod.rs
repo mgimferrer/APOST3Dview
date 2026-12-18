@@ -2,6 +2,7 @@
 //! what they share (`ToolWindow`).
 
 mod about;
+mod history;
 pub mod cite;
 mod apost;
 mod apost_enpart;
@@ -33,11 +34,12 @@ pub(crate) enum ToolWindow {
     Apost,
     Appearance,
     Export,
+    History,
     Coordinates,
 }
 
 impl ToolWindow {
-    pub(crate) const ALL: [ToolWindow; 9] = [
+    pub(crate) const ALL: [ToolWindow; 10] = [
         ToolWindow::Molecule,
         ToolWindow::Surfaces,
         ToolWindow::Measure,
@@ -46,12 +48,13 @@ impl ToolWindow {
         ToolWindow::Apost,
         ToolWindow::Appearance,
         ToolWindow::Export,
+        ToolWindow::History,
         ToolWindow::Coordinates,
     ];
 
     /// The windows with a toolbar button (Coordinates opens from Molecule).
     /// Frames and Build only when switched on in Features.
-    pub(crate) const TOOLBAR: [ToolWindow; 8] = [
+    pub(crate) const TOOLBAR: [ToolWindow; 9] = [
         ToolWindow::Molecule,
         ToolWindow::Surfaces,
         ToolWindow::Measure,
@@ -60,6 +63,7 @@ impl ToolWindow {
         ToolWindow::Apost,
         ToolWindow::Appearance,
         ToolWindow::Export,
+        ToolWindow::History,
     ];
 
     /// The window's title.
@@ -73,6 +77,7 @@ impl ToolWindow {
             ToolWindow::Apost => "APOST-3D",
             ToolWindow::Appearance => "Appearance",
             ToolWindow::Export => "Export",
+            ToolWindow::History => "History",
             ToolWindow::Coordinates => "Coordinates",
         }
     }

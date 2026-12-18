@@ -567,6 +567,8 @@ impl App {
 
         self.structures.clear();
         self.active_structure = None;
+        // A session is a fresh start: its own history.
+        self.history.clear();
         self.apply_appearance(&session.appearance);
         self.apost.color_ranges = session.color_ranges.clone();
 

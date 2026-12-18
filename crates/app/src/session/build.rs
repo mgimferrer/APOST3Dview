@@ -93,7 +93,7 @@ impl App {
             .collect();
         let molecule = Molecule { atomic_numbers: state.atomic_numbers.clone(), positions, bonds };
         let mut structure = LoadedStructure::new(edited.name.clone(), molecule, None);
-        structure.build = Some(StructureBuild { from: from_file(edited, base), saved: false, undo: Vec::new(), redo: Vec::new() });
+        structure.build = Some(StructureBuild { from: from_file(edited, base), saved: false, edits: 0 });
         self.structures.push(structure);
         Some(self.structures.len() - 1)
     }
@@ -102,7 +102,7 @@ impl App {
     pub(super) fn mark_saved_copy(&mut self, index: usize, edited: &EditedState, base: &Path) {
         let structure = &mut self.structures[index];
         structure.label = edited.name.clone();
-        structure.build = Some(StructureBuild { from: from_file(edited, base), saved: true, undo: Vec::new(), redo: Vec::new() });
+        structure.build = Some(StructureBuild { from: from_file(edited, base), saved: true, edits: 0 });
     }
 }
 

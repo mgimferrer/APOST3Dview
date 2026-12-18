@@ -54,11 +54,24 @@ impl App {
         self.show_library_panel(ctx, active);
     }
 
-    /// The copy's name, undo and redo, saving; or, before the first edit,
-    /// where edits will go.
+    /// Undo and redo (the program's: Build's edits or any other action),
+    /// then the copy's name and saving; or, before the first edit, where
+    /// edits will go.
     fn show_build_header(&mut self, ui: &mut egui::Ui, active: usize) {
+        ui.horizontal(|ui| {
+            if ui.add_enabled(self.history.can_undo(), egui::Button::new("Undo")).on_hover_text("Cmd/Ctrl+Z: the last action, an edit or any other (History lists them)").clicked() {
+                self.request_history(ui.ctx(), crate::history::Step::Undo);
+            }
+            if ui.add_enabled(self.history.can_redo(), egui::Button::new("Redo")).on_hover_text("Shift+Cmd/Ctrl+Z").clicked() {
+                self.request_history(ui.ctx(), crate::history::Step::Redo);
+            }
+            if let Some(build) = &self.structures[active].build {
+                let (edits, state) = (build.edits, if build.saved { "saved" } else { "not saved" });
+                ui.label(RichText::new(format!("{edits} edit{}, {state}", if edits == 1 { "" } else { "s" })).small().weak());
+            }
+        });
         let structure = &self.structures[active];
-        let Some(build) = &structure.build else {
+        if structure.build.is_none() {
             let what = if structure.surfaces.wavefunction.is_some() || !structure.surfaces.list.is_empty() || structure.apost.results.is_some() {
                 " The copy has the geometry only: its orbitals, surfaces and APOST-3D results stay with the original."
             } else {
@@ -66,24 +79,13 @@ impl App {
             };
             ui.label(RichText::new(format!("Edits go to a copy of {}.{what}", structure.label)).small().weak());
             return;
-        };
-        let (undo, redo, saved) = (build.undo.len(), build.redo.len(), build.saved);
+        }
         ui.horizontal(|ui| {
             ui.label("Name:");
             let field = ui.add(egui::TextEdit::singleline(&mut self.structures[active].label).desired_width(f32::INFINITY));
             if std::mem::take(&mut self.build.focus_name) {
                 field.request_focus();
             }
-        });
-        ui.horizontal(|ui| {
-            if ui.add_enabled(undo > 0, egui::Button::new("Undo")).on_hover_text("Cmd/Ctrl+Z").clicked() {
-                self.undo_edit();
-            }
-            if ui.add_enabled(redo > 0, egui::Button::new("Redo")).on_hover_text("Cmd/Ctrl+Shift+Z").clicked() {
-                self.redo_edit();
-            }
-            let state = if saved { "saved" } else { "not saved" };
-            ui.label(RichText::new(format!("{undo} edit{}, {state}", if undo == 1 { "" } else { "s" })).small().weak());
         });
         ui.horizontal(|ui| {
             if ui.button("Save as .xyz...").on_hover_text("Writes the coordinates; the name above is offered as the file name").clicked() {

@@ -14,6 +14,7 @@ mod export;
 mod features;
 mod files;
 mod frames;
+mod history;
 pub mod graphics;
 mod headless;
 mod input_generator;

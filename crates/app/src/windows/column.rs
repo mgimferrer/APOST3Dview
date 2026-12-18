@@ -71,6 +71,7 @@ impl ToolWindow {
             ToolWindow::Apost => 560.0,
             ToolWindow::Appearance => 460.0,
             ToolWindow::Export => 420.0,
+            ToolWindow::History => 320.0,
             ToolWindow::Coordinates => 360.0,
         }
     }

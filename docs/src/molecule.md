@@ -71,6 +71,14 @@ Each measurement is drawn as a dashed line with its value beside the bond, or in
 
 ![A distance and an angle in fluoromethane](images/molecule-measurements.png)
 
+## Undo and the History
+
+Every action can be undone: <kbd>Cmd</kbd>+<kbd>Z</kbd> (<kbd>Ctrl</kbd>+<kbd>Z</kbd> on Windows and Linux) undoes the last one, and <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>, or <kbd>Ctrl</kbd>+<kbd>Y</kbd>) does it again. An action is anything that changes the picture or what a session records: hiding atoms or bonds, a measurement added, moved or removed, a surface generated, removed, shown or hidden, its isovalue or colors, what the APOST-3D window shows, the look in **Appearance**, an edit in **Build**, a structure opened or closed (closing one by mistake is undone like anything else). Turning, moving or zooming the view, selecting atoms, which structure is shown, where windows are and the export settings are not actions.
+
+**History** in the toolbar lists the actions, newest at the top ("Hid 2 atoms (H2, H3)", "Isovalue of HOMO: 0.075 → 0.03", "Added distance O1-H2"). Click one to go back to just after it; the actions after it turn grey and can be redone until you do something new. Undo reads nothing again from the files: a surface removed comes back at once. Changes to one thing made in quick succession (a name typed, a value typed twice) are one action. The list keeps the last 100 actions while the program is open; sessions don't keep it, and opening a session starts a fresh one.
+
+<img class="window" src="images/history-window.png" alt="The History window after a few actions">
+
 ## Coordinates
 
 **Coordinates...** in the **Molecule** window opens the Cartesian coordinates of the structure, in Ångstrom or Bohr, as a table of atomic numbers (**Standard**) or element symbols (**Symbol XYZ**). **Copy** puts them on the clipboard. **Save as .xyz...** writes them as an `.xyz` file, in Ångstrom, for any structure: from a `.fchk`, a `.molden` or a cube file, a results file, a built copy, or the frame shown of a path. The save dialog opens in the file's folder with its name.

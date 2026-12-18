@@ -50,7 +50,7 @@ impl BondOrder {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Bond {
     pub atom_a: usize,
     pub atom_b: usize,
@@ -65,7 +65,7 @@ impl Bond {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Molecule {
     pub atomic_numbers: Vec<u32>,
     /// Angstrom.

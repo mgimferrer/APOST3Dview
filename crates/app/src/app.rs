@@ -100,6 +100,8 @@ pub struct App {
     pub(crate) show_about: bool,
     /// The Cite window (toolbar, next to About).
     pub(crate) show_cite: bool,
+    /// Undo, redo and the History window (`history.rs`).
+    pub(crate) history: crate::history::History,
 
     pub(crate) coordinate_unit: LengthUnit,
     pub(crate) coordinate_format: CoordinateFormat,
@@ -259,6 +261,7 @@ impl App {
             open_windows: [ToolWindow::Molecule].into(),
             show_about: false,
             show_cite: false,
+            history: Default::default(),
             coordinate_unit: LengthUnit::Angstrom,
             coordinate_format: CoordinateFormat::AtomicNumberTable,
             measurement_style: MeasurementStyle::default(),
@@ -596,7 +599,9 @@ impl App {
         if index >= self.structures.len() {
             return;
         }
-        self.structures.remove(index);
+        // Kept aside: undoing the close brings it back.
+        let closed = self.structures.remove(index);
+        self.history.park(closed);
         self.forget_structure_panels(index);
         match self.active_structure {
             Some(active) if active == index => {
@@ -874,6 +879,7 @@ impl eframe::App for App {
         }
         self.update_title(&ctx);
         self.handle_dropped_files(&ctx);
+        self.handle_history_keys(&ctx);
         self.update_areas(&ctx);
 
         self.expand_requested_windows(&ctx);
@@ -887,5 +893,6 @@ impl eframe::App for App {
             .frame(egui::Frame::NONE)
             .show(ui, |ui| self.show_viewport(ui));
         self.show_toasts(&ctx);
+        self.record_history(&ctx);
     }
 }

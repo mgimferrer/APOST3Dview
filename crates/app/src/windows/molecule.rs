@@ -125,7 +125,7 @@ impl App {
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let unsaved = structure.build.as_ref().is_some_and(|b| !b.saved);
-                        let hover = if unsaved { "Close. Its edits are not saved, and undo can't bring it back." } else { "Close" };
+                        let hover = if unsaved { "Close. Its edits are not saved: Undo brings it back while the program is open." } else { "Close (Undo brings it back)" };
                         if ui.small_button("\u{d7}").on_hover_text(hover).clicked() {
                             close = Some(index);
                         }
