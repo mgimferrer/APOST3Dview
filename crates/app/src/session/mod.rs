@@ -262,6 +262,32 @@ pub const SESSION_DUMP_VAR: &str = "APOST3DVIEW_SESSION_DUMP";
 /// Writes `text` to the dump folder (see `SESSION_DUMP_VAR`), without what
 /// differs from run to run: absolute paths, and the test runner's process
 /// id and temporary folder in the paths.
+/// One line of a session, as a picture carries it (`depth`: folders
+/// between the picture and the disk's root): every `..._absolute` path
+/// emptied, a full path or a relative one through the root cut to the
+/// file's name. TOML writes strings in double quotes, or in single quotes
+/// when they hold backslashes (Windows paths).
+fn picture_line(line: &str, depth: usize) -> String {
+    let Some((key, value)) = line.split_once(" = ") else { return line.to_string() };
+    if !(value.starts_with('"') || value.starts_with('\'')) {
+        return line.to_string();
+    }
+    if key.trim_end().ends_with("absolute") {
+        return format!("{key} = \"\"");
+    }
+    if let Some(name) = full_path(value) {
+        return format!("{key} = {}", toml::Value::String(name));
+    }
+    let Ok(table) = toml::from_str::<toml::Table>(&format!("v = {value}")) else { return line.to_string() };
+    let Some(relative) = table.get("v").and_then(|v| v.as_str()) else { return line.to_string() };
+    let up = Path::new(relative).components().take_while(|c| matches!(c, std::path::Component::ParentDir)).count();
+    if relative.starts_with("../") && up >= depth {
+        let name = relative.rsplit(['/', '\\']).next().unwrap_or_default().to_string();
+        return format!("{key} = {}", toml::Value::String(name));
+    }
+    line.to_string()
+}
+
 /// If a TOML string value (`"..."`, as written) is a full path, on any
 /// system (`/Users/...`, `C:\\...`, `\\\\?\\D:\\...`), the file's name.
 fn full_path(value: &str) -> Option<String> {
@@ -608,25 +634,7 @@ impl App {
         let depth = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf()).components().filter(|c| matches!(c, std::path::Component::Normal(_))).count();
         Some(
             text.lines()
-                .map(|line| match line.split_once(" = ") {
-                    // Every full path is a `..._absolute = "..."` line: emptied.
-                    Some((key, value)) if key.trim_end().ends_with("absolute") && value.starts_with('"') => format!("{key} = \"\""),
-                    // A full path written where a relative one was wanted
-                    // (no relative path exists, as between two drives on
-                    // Windows): the file's name only.
-                    Some((key, value)) if value.starts_with('"') && full_path(value).is_some() => format!("{key} = \"{}\"", full_path(value).unwrap()),
-                    // A relative one through the root: the file's name only.
-                    Some((key, value)) if value.starts_with("\"../") => {
-                        let relative = value.trim_matches('"');
-                        let up = Path::new(relative).components().take_while(|c| matches!(c, std::path::Component::ParentDir)).count();
-                        if up >= depth {
-                            format!("{key} = \"{}\"", Path::new(relative).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
-                        } else {
-                            line.to_string()
-                        }
-                    }
-                    _ => line.to_string(),
-                })
+                .map(|line| picture_line(line, depth))
                 .collect::<Vec<_>>()
                 .join("\n")
                 + "\n",
@@ -828,6 +836,21 @@ mod tests {
         assert_eq!(full_path("'\\\\?\\D:\\a\\job.fchk'").as_deref(), Some("job.fchk"));
         assert_eq!(full_path("\"../data/job.fchk\"").as_deref(), None);
         assert_eq!(full_path("\"job.fchk\"").as_deref(), None);
+    }
+
+    #[test]
+    fn a_picture_keeps_no_full_path_on_any_system() {
+        use super::picture_line;
+        // As TOML writes them on Windows (single quotes around backslashes)
+        // and on macOS and Linux.
+        assert_eq!(picture_line("file = '\\\\?\\D:\\a\\APOST3Dview\\H2O.fchk'", 5), "file = \"H2O.fchk\"");
+        assert_eq!(picture_line("file_absolute = '\\\\?\\D:\\a\\H2O.fchk'", 5), "file_absolute = \"\"");
+        assert_eq!(picture_line("file = \"/Users/someone/H2O.fchk\"", 5), "file = \"H2O.fchk\"");
+        assert_eq!(picture_line("results_absolute = \"/Users/someone/H2O.apost.json\"", 5), "results_absolute = \"\"");
+        assert_eq!(picture_line("file = \"../../../../../Users/someone/H2O.fchk\"", 5), "file = \"H2O.fchk\"");
+        assert_eq!(picture_line("file = \"../../validation/H2O.fchk\"", 5), "file = \"../../validation/H2O.fchk\"");
+        assert_eq!(picture_line("isovalue = 0.04", 5), "isovalue = 0.04");
+        assert_eq!(picture_line("label = \"HOMO\"", 5), "label = \"HOMO\"");
     }
     use std::path::Path;
 
