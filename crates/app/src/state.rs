@@ -29,6 +29,9 @@ pub(crate) struct MeasurementStyle {
     pub(crate) text_color: Color32,
     pub(crate) line_color: [f32; 3],
     pub(crate) bold: bool,
+    /// Angles and dihedrals marked by an arc (on by default; Measure
+    /// window > Arcs).
+    pub(crate) arcs: bool,
 }
 
 impl Default for MeasurementStyle {
@@ -39,6 +42,7 @@ impl Default for MeasurementStyle {
             text_color: Color32::from_rgb(20, 20, 20),
             line_color: [0.05, 0.05, 0.05],
             bold: true,
+            arcs: true,
         }
     }
 }

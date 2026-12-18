@@ -73,3 +73,39 @@ fn values_beside_have_lines_that_follow_a_drag() {
     let (back, _) = fluorine(&harness);
     assert!((back.center() - before.center()).length() < 1.0, "{back:?} vs {before:?}");
 }
+
+/// Values on chosen atoms only (Martí, 2026-12-18): "Chosen atoms" shows
+/// none until atoms are added from the selection, then only theirs; the
+/// session keeps them; "All atoms" brings every value back.
+#[test]
+fn values_can_be_shown_on_chosen_atoms_only() {
+    let mut h = app_with(vec![example("CH3F-GEOS").join("CH3F-GEOS.apost.json")]);
+    h.run_steps(2);
+    assert!(h.state_mut().show_on_molecule("populations.atoms.charges"));
+    h.run_steps(4);
+    let all = h.state().labels_in_view().len();
+    assert!(all >= 4, "{:?}", h.state().labels_in_view());
+    h.get_by_label("Chosen atoms").click_accesskit();
+    h.run_steps(3);
+    assert!(h.state().labels_in_view().is_empty(), "none chosen yet: {:?}", h.state().labels_in_view());
+    h.get_by_label_contains("No atoms chosen yet");
+    h.state_mut().select_atoms(&[1]);
+    h.run_steps(3);
+    h.get_by_label("Add F2").click_accesskit();
+    h.run_steps(3);
+    let shown: Vec<String> = h.state().labels_in_view().into_iter().map(|(t, _)| t).collect();
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert!(shown[0].starts_with("F2"), "{shown:?}");
+
+    let session = common::scratch_dir("chosen-values").join("chosen.a3dview");
+    h.state().save_session_to(&session).unwrap();
+    let text = std::fs::read_to_string(&session).unwrap();
+    assert!(text.contains("values_on_chosen = true") && text.contains("chosen_atoms = [1]"), "{text}");
+    let mut again = app_with(vec![session]);
+    again.run_steps(4);
+    assert_eq!(again.state().labels_in_view().len(), 1);
+
+    h.get_by_label("All atoms").click_accesskit();
+    h.run_steps(3);
+    assert_eq!(h.state().labels_in_view().len(), all);
+}

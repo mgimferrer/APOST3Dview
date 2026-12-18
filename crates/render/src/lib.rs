@@ -29,7 +29,7 @@ pub use dof::DofSettings;
 pub use export::{downsample_rgba, readback_to_rgba, ExportSettings};
 pub use figure::{caption_runs, ARIMO_REGULAR, compose_figure, figure_size, panel_letter, Figure, FigureLayout};
 pub use glyphs::{glyph_scale_for_font_size, glyph_scale_for_world_size, GlyphAtlas};
-pub use instances::{build_atom_instances, build_bond_instances, AtomInstance, BondInstance, BondVisualStyle, HIGHLIGHT_COLOR};
+pub use instances::{build_atom_instances, build_bond_instances, build_path_instances, AtomInstance, BondInstance, BondVisualStyle, HIGHLIGHT_COLOR};
 pub use isosurface_mesh::{push_isosurface_vertices, IsosurfaceMaterial, IsosurfaceVertex};
 pub use label::{label_extent, layout_label, line_instance, GlyphInstance, Halo};
 pub use material::Material;

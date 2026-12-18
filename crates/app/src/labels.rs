@@ -216,8 +216,8 @@ impl App {
         let measurement_color = color32_to_rgb(self.measurement_style.text_color);
         let molecule_center = project(molecule.bounding_sphere().0).unwrap_or(viewport.center());
         for (index, measurement) in structure.measurements.iter().enumerate() {
-            let anchor = measurement_anchor(molecule, measurement.kind);
-            let wpp = world_per_px(anchor);
+            let plain_anchor = measurement_anchor(molecule, measurement.kind);
+            let wpp = world_per_px(plain_anchor);
             let px = self.measurement_style.font_size * text_scale;
             let text = format_measurement(measurement.kind, measure(molecule, measurement.kind), self.coordinate_unit, self.measurement_style.decimal_places);
             let scale = glyph_scale_for_font_size(px, wpp);
@@ -228,7 +228,26 @@ impl App {
                 MeasurementKind::Angle(_, v, _) => sizes.radius(v) / wpp,
                 _ => sizes.bond_radius.unwrap_or(0.0) / wpp,
             } + 4.0 * text_scale;
-            let shift = measurement_shift(measurement.kind, molecule, &project, molecule_center, size, clearance) + measurement.label_offset * text_scale;
+            // With an arc, the value goes the same way (inside the angle along
+            // its bisector on screen, or beside the central bond) but past
+            // the arc's middle as it is seen: an arc seen edge-on is short
+            // on screen and moves it little.
+            let arc = self.measurement_arc(active, molecule, measurement.kind);
+            let arc_px = arc.as_ref().and_then(|a| Some((project(a.middle)? - project(a.center)?).length())).unwrap_or(0.0);
+            let clearance = clearance.max(arc_px + 4.0 * text_scale);
+            let anchor = plain_anchor;
+            let shift = measurement_shift(measurement.kind, molecule, &project, molecule_center, size, clearance);
+            // Moved away (dragged, or pushed by other labels), the value
+            // keeps a thin line to what it measures: a distance's bond
+            // middle, an angle's or dihedral's arc (or, without arcs, the
+            // angle's atom and the dihedral's central bond).
+            let p_ = |i: usize| molecule.positions[i];
+            let target = match (measurement.kind, &arc) {
+                (_, Some(arc)) => project(arc.middle).map(|c| (c, 2.0 * text_scale)),
+                (MeasurementKind::Distance(a, b), None) | (MeasurementKind::Dihedral(_, a, b, _), None) => project((p_(a) + p_(b)) / 2.0).map(|c| (c, sizes.bond_radius.unwrap_or(0.0) / wpp)),
+                (MeasurementKind::Angle(_, v, _), None) => project(p_(v)).map(|c| (c, sizes.radius(v) / wpp)),
+            };
+            let shift = shift + measurement.label_offset * text_scale;
             pending.push(Pending {
                 anchor,
                 shift,
@@ -245,7 +264,7 @@ impl App {
                 required: true,
                 measurement: Some(index),
                 chosen: None,
-                leader: None,
+                leader: target.map(|t| vec![t]),
                 value: None,
             });
         }
@@ -692,11 +711,16 @@ impl App {
             let rect = Rect::from_center_size(request.center + offset, sizes[i]);
             // The leader to its atom or fragment, from the box as placed
             // (dragged or not), in ink, to the atom's edge.
-            if let Some(targets) = &p.leader
+            // A measurement's only when its value moved from its own place
+            // (dragged, or pushed by other labels).
+            let moved = p.measurement.is_none_or(|m| structure.measurements.get(m).is_some_and(|m| m.label_offset != Vec2::ZERO) || offset.length() > 2.0 * text_scale);
+            if moved
+                && let Some(targets) = &p.leader
                 && let Some((a, b)) = leader(rect, targets, LEADER_GAP * text_scale, LEADER_SHORTEST * text_scale)
             {
                 let k = text_scale * leader_size / LEADER_AT_SIZE;
-                let color = ink;
+                // In the measurement's own text color, for a measurement.
+                let color = if p.measurement.is_some() { measurement_color } else { ink };
                 leaders.push((a, b));
                 let local = |q: Pos2| [(q.x - rect.center().x) * p.world_per_px, -(q.y - rect.center().y) * p.world_per_px];
                 glyphs.push(line_instance(

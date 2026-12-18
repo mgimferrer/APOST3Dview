@@ -11,7 +11,7 @@ use egui::{Color32, RichText, Sense};
 use crate::app::App;
 use crate::names::{atom_name, fragment_name};
 use crate::util::rgb_to_color32;
-use crate::results_view::{build_scene, display_unit, enpart_term, enpart_term_name, is_energy, scaled_quantity, reversed_colors, EnergyUnit, focus_target, pair_target, PairDisplay, PairStyle, ChosenPair, strongest_unchosen_pairs, choice_label, grouped_entries, is_secondary, matrix_meanings, range_key, shows_diagonal, shown_entry, ResultsView, Shown, FOCUS_COLOR};
+use crate::results_view::{build_scene, display_unit, enpart_term, enpart_term_name, is_energy, scaled_quantity, reversed_colors, EnergyUnit, focus_target, pair_target, values_target, PairDisplay, PairStyle, ChosenPair, strongest_unchosen_pairs, choice_label, grouped_entries, is_secondary, matrix_meanings, range_key, shows_diagonal, shown_entry, ResultsView, Shown, FOCUS_COLOR};
 
 fn shown_label(results: &ApostResults, view: &ResultsView) -> String {
     match &view.shown {
@@ -106,6 +106,17 @@ impl App {
                 });
                 if view.pairs == PairDisplay::Chosen {
                     show_chosen_pairs(ui, results, &molecule, &selected, entry, view, on_fragments);
+                }
+            }
+            if let Some(on_fragments) = values_target(results, view) {
+                let what = if on_fragments { "fragments" } else { "atoms" };
+                ui.horizontal(|ui| {
+                    ui.label("Values on:");
+                    ui.selectable_value(&mut view.values_on_chosen, false, format!("All {what}")).on_hover_text(format!("A value on every one of the {what}"));
+                    ui.selectable_value(&mut view.values_on_chosen, true, format!("Chosen {what}")).on_hover_text(format!("Values only on the {what} you choose, colored on their own scale"));
+                });
+                if view.values_on_chosen {
+                    show_chosen_items(ui, results, &molecule, &selected, view, on_fragments);
                 }
             }
             if let Some(on_fragments) = focus_target(results, view) {
@@ -423,6 +434,47 @@ pub(crate) fn energy_unit_selector(ui: &mut egui::Ui, unit: &mut EnergyUnit) {
 /// The chosen pairs of the shown pair quantity: how they are drawn, the
 /// buttons that add pairs from the selection (one atom or fragment: its
 /// strongest pairs; two: their pair), and the list, each with an ×.
+/// The chosen atoms (or fragments) whose values are shown: added from the
+/// selection, each removable, in the order added.
+fn show_chosen_items(ui: &mut egui::Ui, results: &ApostResults, molecule: &Molecule, selected: &[usize], view: &mut ResultsView, on_fragments: bool) {
+    let name = |i: usize| if on_fragments { results.fragments().get(i).map(|f| fragment_name(f, &molecule.atomic_numbers)).unwrap_or_default() } else { atom_name(&molecule.atomic_numbers, i) };
+    // The selection, as atoms or as the fragments they are in, not yet chosen.
+    let mut picked: Vec<usize> = Vec::new();
+    for &atom in selected {
+        let item = if on_fragments { results.fragments().iter().position(|f| f.atoms.contains(&(atom + 1))) } else { Some(atom) };
+        if let Some(item) = item
+            && !picked.contains(&item)
+            && !view.chosen_items(on_fragments).contains(&item)
+        {
+            picked.push(item);
+        }
+    }
+    let what = if on_fragments { "fragment" } else { "atom" };
+    if picked.is_empty() {
+        ui.label(RichText::new(format!("Select {what}s in the view (click, or Alt/Option-drag a box), then add them here.")).small().weak());
+    } else {
+        let label = if picked.len() == 1 { format!("Add {}", name(picked[0])) } else { format!("Add the {} selected {what}s", picked.len()) };
+        if ui.button(label).clicked() {
+            view.chosen_items_mut(on_fragments).extend(picked);
+        }
+    }
+    let mut remove = None;
+    ui.horizontal_wrapped(|ui| {
+        for (k, &item) in view.chosen_items(on_fragments).iter().enumerate() {
+            ui.label(name(item));
+            if ui.small_button("\u{d7}").on_hover_text("Take it out").clicked() {
+                remove = Some(k);
+            }
+        }
+    });
+    if let Some(k) = remove {
+        view.chosen_items_mut(on_fragments).remove(k);
+    }
+    if !view.chosen_items(on_fragments).is_empty() && ui.small_button("Clear the chosen").clicked() {
+        view.chosen_items_mut(on_fragments).clear();
+    }
+}
+
 fn show_chosen_pairs(ui: &mut egui::Ui, results: &ApostResults, molecule: &Molecule, selected: &[usize], entry: &IndexEntry, view: &mut ResultsView, on_fragments: bool) {
     let Ok(Quantity::Matrix(m)) = results.quantity(entry) else { return };
     let (factor, _) = display_unit(entry, view);

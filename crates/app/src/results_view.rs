@@ -100,6 +100,15 @@ pub(crate) struct ResultsView {
     /// follows it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) moved_values: BTreeMap<String, [f32; 2]>,
+    /// Values on atoms (or fragments) only on the chosen ones, not on all
+    /// (Martí, 2026-12-18: "the charges of particular atoms").
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) values_on_chosen: bool,
+    /// The chosen atoms and fragments (0-based, in the order added).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) chosen_atoms: Vec<usize>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) chosen_fragments: Vec<usize>,
 }
 
 /// The key of a dragged value beside its atom or fragment (0-based
@@ -179,6 +188,15 @@ impl ChosenPair {
 
 impl ResultsView {
     /// The chosen pairs of atoms, or of fragments.
+    /// The chosen atoms, or fragments, whose values are shown.
+    pub(crate) fn chosen_items(&self, on_fragments: bool) -> &Vec<usize> {
+        if on_fragments { &self.chosen_fragments } else { &self.chosen_atoms }
+    }
+
+    pub(crate) fn chosen_items_mut(&mut self, on_fragments: bool) -> &mut Vec<usize> {
+        if on_fragments { &mut self.chosen_fragments } else { &mut self.chosen_atoms }
+    }
+
     pub(crate) fn chosen(&self, on_fragments: bool) -> &Vec<ChosenPair> {
         if on_fragments { &self.chosen_fragment_pairs } else { &self.chosen_atom_pairs }
     }
@@ -297,6 +315,9 @@ impl ResultsView {
             chosen_fragment_pairs: Vec::new(),
             values_beside: true,
             moved_values: BTreeMap::new(),
+            values_on_chosen: false,
+            chosen_atoms: Vec::new(),
+            chosen_fragments: Vec::new(),
         }
     }
 }
@@ -604,8 +625,16 @@ pub(crate) fn build_scene(results: &ApostResults, molecule: &Molecule, view: &Re
                     ((0..m.values.len()).map(|j| m.get(focus, j).unwrap_or(0.0)).collect(), Some(focus))
                 }
             };
+            // Only the chosen atoms or fragments, when asked: the colors and
+            // decimals fitted to them.
+            let chosen_only = (focus.is_none() && view.values_on_chosen).then(|| view.chosen_items(on_fragments).clone());
+            let kept = |i: usize| chosen_only.as_ref().is_none_or(|c| c.contains(&i));
+            if chosen_only.as_ref().is_some_and(|c| c.is_empty()) {
+                let what = if on_fragments { "fragments" } else { "atoms" };
+                scene.notes.push(format!("No {what} chosen yet: select them in the view, then add them."));
+            }
             // The focused one's own (diagonal) value doesn't set the scale.
-            let others: Vec<f64> = values.iter().enumerate().filter(|(i, _)| Some(*i) != focus).map(|(_, v)| *v).collect();
+            let others: Vec<f64> = values.iter().enumerate().filter(|(i, _)| Some(*i) != focus && kept(*i)).map(|(_, v)| *v).collect();
             let mut scale = fixed.get(&range_key(entry, diagonal)).map(|s| s.scaled(factor)).unwrap_or_else(|| automatic_scale(entry, &others));
             if let ColorScale::Diverging { log, reversed, .. } = &mut scale {
                 *log = view.log_scale;
@@ -619,6 +648,7 @@ pub(crate) fn build_scene(results: &ApostResults, molecule: &Molecule, view: &Re
             let items: Vec<(usize, [f32; 3])> = values
                 .iter()
                 .enumerate()
+                .filter(|(i, _)| kept(*i))
                 .map(|(i, &v)| (i, if Some(i) == focus { FOCUS_COLOR } else { scale.color(v) }))
                 .collect();
             if on_fragments {
@@ -651,7 +681,7 @@ pub(crate) fn build_scene(results: &ApostResults, molecule: &Molecule, view: &Re
                 });
             }
             if view.labels {
-                for (i, &v) in values.iter().enumerate() {
+                for (i, &v) in values.iter().enumerate().filter(|(i, _)| kept(*i)) {
                     let (text, color) = if Some(i) == focus {
                         (name(i), FOCUS_COLOR)
                     } else if approximate(i) {
@@ -1175,6 +1205,20 @@ pub(crate) fn focus_target(results: &ApostResults, view: &ResultsView) -> Option
 /// Whether chosen pairs are shown: on fragments (`Some(true)`) or atoms.
 pub(crate) fn chosen_target(results: &ApostResults, view: &ResultsView) -> Option<bool> {
     pair_target(results, view).filter(|_| view.pairs == PairDisplay::Chosen)
+}
+
+/// Whether the shown quantity has one value per atom (`Some(false)`) or
+/// per fragment (`Some(true)`), so that its values can be shown on chosen
+/// ones only: a vector, or a matrix's diagonal.
+pub(crate) fn values_target(results: &ApostResults, view: &ResultsView) -> Option<bool> {
+    let entry = shown_entry(results, view)?;
+    match entry.kind {
+        QuantityKind::FragmentVector => Some(true),
+        QuantityKind::AtomVector => Some(false),
+        QuantityKind::FragmentMatrix if shows_diagonal(results, view) => Some(true),
+        QuantityKind::AtomMatrix if shows_diagonal(results, view) => Some(false),
+        _ => None,
+    }
 }
 
 /// Whether the shown quantity's pairs are on fragments (`Some(true)`) or

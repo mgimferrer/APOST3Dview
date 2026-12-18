@@ -104,11 +104,20 @@ impl App {
                         self.structures[active].measurements.remove(index);
                         self.rebuild_measurements();
                     }
-                    if ui.button("Remove all").clicked() {
-                        self.structures[active].measurements.clear();
-                        self.rebuild_measurements();
-                    }
-                    ui.label(RichText::new("Drag a label in the view to move it.").small().weak());
+                    ui.horizontal(|ui| {
+                        if ui.button("Remove all").clicked() {
+                            self.structures[active].measurements.clear();
+                            self.rebuild_measurements();
+                        }
+                        let moved = self.structures[active].measurements.iter().any(|m| m.label_offset != egui::Vec2::ZERO);
+                        if moved && ui.button("Put the labels back").on_hover_text("Every measurement's value back in its own place, beside what it measures").clicked() {
+                            self.structures[active].measurements.iter_mut().for_each(|m| m.label_offset = egui::Vec2::ZERO);
+                        }
+                        if ui.checkbox(&mut self.measurement_style.arcs, "Arcs").on_hover_text("Mark each angle and dihedral with an arc: an angle's between its two bonds, a dihedral's around its central bond").changed() {
+                            self.rebuild_measurements();
+                        }
+                    });
+                    ui.label(RichText::new("Drag a value in the view to move it: a thin line keeps it joined to what it measures.").small().weak());
                 }
 
                 ui.add_space(4.0);

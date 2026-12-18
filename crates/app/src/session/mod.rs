@@ -138,6 +138,10 @@ struct AppearanceState {
     measurement_bold: bool,
     measurement_text_color: [u8; 4],
     measurement_line_color: [f32; 3],
+    /// Measure window > Arcs. Absent in sessions saved before 2026-12-18,
+    /// which were made without arcs and reopen so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    measurement_arcs: bool,
     /// Atom and bond size, light, background (see `Material`).
     material: Material,
     ao_settings: AoSettings,
@@ -484,6 +488,7 @@ impl App {
                 measurement_bold: self.measurement_style.bold,
                 measurement_text_color: color_to_array(self.measurement_style.text_color),
                 measurement_line_color: self.measurement_style.line_color,
+                measurement_arcs: self.measurement_style.arcs,
                 material: self.material,
                 ao_settings: self.ao_settings,
                 dof_settings: self.dof_settings,
@@ -658,6 +663,7 @@ impl App {
         self.measurement_style.bold = a.measurement_bold;
         self.measurement_style.text_color = color_from_array(a.measurement_text_color);
         self.measurement_style.line_color = a.measurement_line_color;
+        self.measurement_style.arcs = a.measurement_arcs;
         self.material = a.material;
         self.ao_settings = a.ao_settings;
         self.dof_settings = a.dof_settings;

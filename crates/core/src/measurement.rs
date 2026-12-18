@@ -59,6 +59,55 @@ impl MeasurementKind {
 }
 
 /// Distance in angstrom, or angle/dihedral in degrees.
+/// The arc that shows which angle or dihedral a measurement is: points
+/// along it, its center and the point in its middle (where the value goes).
+#[derive(Debug, Clone)]
+pub struct MeasurementArc {
+    pub points: Vec<glam::Vec3>,
+    pub center: glam::Vec3,
+    pub middle: glam::Vec3,
+    /// The arc's two ends (a dihedral's spokes go from the center to them).
+    pub ends: [glam::Vec3; 2],
+}
+
+/// An angle's arc, `radius` from its middle atom, between its two bonds;
+/// a dihedral's, `radius` from the middle of its central bond, in the plane
+/// across that bond, from the first bond's direction to the last's (both
+/// seen along the central bond). None for a distance, or when the angle is
+/// too small to draw (or a dihedral's outer bond lies along the central one).
+pub fn measurement_arc(molecule: &Molecule, kind: MeasurementKind, radius: f32) -> Option<MeasurementArc> {
+    use glam::Vec3;
+    let p = |i: usize| molecule.positions[i];
+    let (center, u, w) = match kind {
+        MeasurementKind::Distance(..) => return None,
+        MeasurementKind::Angle(a, v, b) => (p(v), (p(a) - p(v)).try_normalize()?, (p(b) - p(v)).try_normalize()?),
+        MeasurementKind::Dihedral(a, b, c, d) => {
+            let axis = (p(c) - p(b)).try_normalize()?;
+            let across = |v: Vec3| (v - axis * v.dot(axis)).try_normalize();
+            ((p(b) + p(c)) / 2.0, across(p(a) - p(b))?, across(p(d) - p(c))?)
+        }
+    };
+    let angle = u.dot(w).clamp(-1.0, 1.0).acos();
+    if angle < 0.02 {
+        // A dihedral of 0: both bonds point the same way across the central
+        // bond, drawn as one spoke (no arc); an angle of 0 isn't drawn.
+        let MeasurementKind::Dihedral(..) = kind else { return None };
+        let end = center + u * radius;
+        return Some(MeasurementArc { points: Vec::new(), center, middle: end, ends: [end, end] });
+    }
+    // The arc's plane: u and the part of w across u. At 180 degrees any
+    // direction across u would do: a dihedral's turns about its central
+    // bond; an angle's takes any.
+    let across = (w - u * u.dot(w)).try_normalize().unwrap_or_else(|| match kind {
+        MeasurementKind::Dihedral(_, b, c, _) => (p(c) - p(b)).normalize().cross(u),
+        _ => u.any_orthonormal_vector(),
+    });
+    let steps = ((angle.to_degrees() / 2.0).ceil() as usize).max(8);
+    let at = |t: f32| center + (u * (t * angle).cos() + across * (t * angle).sin()) * radius;
+    let points: Vec<Vec3> = (0..=steps).map(|i| at(i as f32 / steps as f32)).collect();
+    Some(MeasurementArc { center, middle: at(0.5), ends: [at(0.0), at(1.0)], points })
+}
+
 pub fn measure(molecule: &Molecule, kind: MeasurementKind) -> f32 {
     match kind {
         MeasurementKind::Distance(a, b) => molecule.positions[a].distance(molecule.positions[b]),
@@ -90,6 +139,35 @@ mod tests {
 
     fn molecule(positions: &[Vec3]) -> Molecule {
         Molecule::from_atoms(vec![6; positions.len()], positions.to_vec())
+    }
+
+    #[test]
+    fn an_angle_s_arc_runs_between_its_bonds_at_the_radius() {
+        let m = molecule(&[Vec3::new(1.0, 0.0, 0.0), Vec3::ZERO, Vec3::new(0.0, 2.0, 0.0)]);
+        let arc = measurement_arc(&m, MeasurementKind::Angle(0, 1, 2), 0.5).unwrap();
+        assert!(arc.ends[0].distance(Vec3::new(0.5, 0.0, 0.0)) < 1e-5 && arc.ends[1].distance(Vec3::new(0.0, 0.5, 0.0)) < 1e-5);
+        assert!(arc.points.iter().all(|p| (p.length() - 0.5).abs() < 1e-5 && p.z.abs() < 1e-6));
+        let half = 0.5 / 2f32.sqrt();
+        assert!(arc.middle.distance(Vec3::new(half, half, 0.0)) < 1e-5, "{:?}", arc.middle);
+        assert!(measurement_arc(&m, MeasurementKind::Distance(0, 1), 0.5).is_none());
+    }
+
+    #[test]
+    fn a_dihedral_s_arc_turns_about_its_central_bond() {
+        // 90 degrees about the z axis: the first bond along x, the last along y.
+        let m = molecule(&[Vec3::new(1.0, 0.0, -1.0), Vec3::new(0.0, 0.0, -0.75), Vec3::new(0.0, 0.0, 0.75), Vec3::new(0.0, 1.0, 1.0)]);
+        let arc = measurement_arc(&m, MeasurementKind::Dihedral(0, 1, 2, 3), 0.4).unwrap();
+        assert!(arc.center.length() < 1e-6);
+        assert!(arc.ends[0].distance(Vec3::new(0.4, 0.0, 0.0)) < 1e-5 && arc.ends[1].distance(Vec3::new(0.0, 0.4, 0.0)) < 1e-5);
+        assert!(arc.points.iter().all(|p| p.z.abs() < 1e-6));
+        // 0 degrees: no arc, one spoke.
+        let flat = molecule(&[Vec3::new(1.0, 0.0, -1.0), Vec3::new(0.0, 0.0, -0.75), Vec3::new(0.0, 0.0, 0.75), Vec3::new(1.0, 0.0, 1.0)]);
+        let arc = measurement_arc(&flat, MeasurementKind::Dihedral(0, 1, 2, 3), 0.4).unwrap();
+        assert!(arc.points.is_empty() && arc.ends[0].distance(Vec3::new(0.4, 0.0, 0.0)) < 1e-5);
+        // 180 degrees: a half circle, turning about the bond.
+        let anti = molecule(&[Vec3::new(1.0, 0.0, -1.0), Vec3::new(0.0, 0.0, -0.75), Vec3::new(0.0, 0.0, 0.75), Vec3::new(-1.0, 0.0, 1.0)]);
+        let arc = measurement_arc(&anti, MeasurementKind::Dihedral(0, 1, 2, 3), 0.4).unwrap();
+        assert!(arc.points.iter().all(|p| p.z.abs() < 1e-6) && arc.middle.y.abs() > 0.39);
     }
 
     #[test]

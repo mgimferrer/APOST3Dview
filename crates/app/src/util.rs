@@ -27,7 +27,13 @@ pub(crate) fn format_measurement(kind: MeasurementKind, value: f32, unit: Length
             };
             format!("{converted:.decimals$} {unit_label}")
         }
-        MeasurementKind::Angle(..) | MeasurementKind::Dihedral(..) => format!("{value:.decimals$}\u{b0}"),
+        MeasurementKind::Angle(..) | MeasurementKind::Dihedral(..) => {
+            // A value that rounds to zero is written without a sign ("0.00°",
+            // not "-0.00°").
+            let text = format!("{value:.decimals$}");
+            let text = if text.trim_start_matches('-').chars().all(|c| c == '0' || c == '.') { text.trim_start_matches('-').to_string() } else { text };
+            format!("{text}\u{b0}")
+        }
     }
 }
 

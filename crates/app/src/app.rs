@@ -202,6 +202,10 @@ pub struct App {
     pub(crate) keep_view: bool,
 }
 
+/// An angle's or dihedral's arc, as a share of the bond radius (the dashed
+/// measurement lines are 0.3 of it).
+const ARC_THICKNESS: f32 = 0.22;
+
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         Self::with_options(cc, StartupOptions::default())
@@ -372,7 +376,50 @@ impl App {
         let Some(structure) = self.structures.get(active) else { return };
         let Some(molecule) = self.drawn_molecule(active) else { return };
         let segments: Vec<(usize, usize)> = structure.measurements.iter().flat_map(|m| m.kind.segments()).collect();
-        self.with_resources(|resources| resources.update_measurements(&self.render_state.device, &molecule, &segments, self.measurement_style.line_color));
+        let color = self.measurement_style.line_color;
+        let mut arcs = Vec::new();
+        for m in &structure.measurements {
+            if let Some(arc) = self.measurement_arc(active, &molecule, m.kind) {
+                // Thin and solid; a dihedral of 0 has no arc, only a spoke
+                // from the central bond's middle, dashed like the lines.
+                arcs.extend(apost3dview_render::build_path_instances(&arc.points, color, false, ARC_THICKNESS));
+                if arc.points.is_empty() {
+                    arcs.extend(apost3dview_render::build_path_instances(&[arc.center, arc.ends[0]], color, true, 1.0));
+                }
+            }
+        }
+        self.with_resources(|resources| resources.update_measurements(&self.render_state.device, &molecule, &segments, &arcs, color));
+    }
+
+    /// Turns the arcs of angles and dihedrals on or off — for tests.
+    pub fn set_measurement_arcs(&mut self, arcs: bool) {
+        self.measurement_style.arcs = arcs;
+        self.rebuild_measurements();
+    }
+
+    /// The arc marking a measurement's angle or dihedral, when arcs are on:
+    /// an angle's just outside its middle atom (and within its shorter
+    /// bond), a dihedral's around the middle of its central bond.
+    pub(crate) fn measurement_arc(&self, index: usize, molecule: &apost3dview_core::Molecule, kind: apost3dview_core::MeasurementKind) -> Option<apost3dview_core::MeasurementArc> {
+        use apost3dview_core::MeasurementKind;
+        if !self.measurement_style.arcs {
+            return None;
+        }
+        let structure = self.structures.get(index)?;
+        let sizes = self.drawn_sizes(structure);
+        let p = |i: usize| molecule.positions[i];
+        let radius = match kind {
+            MeasurementKind::Distance(..) => return None,
+            MeasurementKind::Angle(a, v, b) => {
+                let shorter = p(a).distance(p(v)).min(p(b).distance(p(v)));
+                // Angles at the same atom nest: each one after the first a
+                // little farther out, so their arcs don't run together.
+                let nested = structure.measurements.iter().filter(|m| matches!(m.kind, MeasurementKind::Angle(_, w, _) if w == v)).position(|m| m.kind == kind).unwrap_or(0);
+                (sizes.radius(v) + 0.25).max(0.35 * shorter).min(0.7 * shorter) * (1.0 + 0.35 * nested as f32)
+            }
+            MeasurementKind::Dihedral(_, b, c, _) => (0.4 * p(b).distance(p(c))).max(0.45),
+        };
+        apost3dview_core::measurement_arc(molecule, kind, radius)
     }
 
     pub(crate) fn show_warning(&mut self, message: impl Into<String>) {

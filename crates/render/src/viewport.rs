@@ -882,7 +882,7 @@ impl ViewportResources {
         let sizes = DrawnSizes::ball_and_stick(molecule, 1.0, 1.0);
         self.update_geometry(device, molecule, &HashSet::new(), &HashSet::new(), &[], None, None, &sizes);
         self.update_highlights(device, molecule, &[], &[], &sizes);
-        self.update_measurements(device, molecule, &[], [0.0, 0.0, 0.0]);
+        self.update_measurements(device, molecule, &[], &[], [0.0, 0.0, 0.0]);
     }
 
     /// Rebuilds the atom/bond instance buffers from current hide/style
@@ -954,8 +954,11 @@ impl ViewportResources {
     /// Rebuilds the Measure-window line buffer. `segments` are
     /// atom-index pairs (see `MeasurementKind::segments`), flattened across
     /// every committed measurement by the caller.
-    pub fn update_measurements(&mut self, device: &wgpu::Device, molecule: &Molecule, segments: &[(usize, usize)], color: [f32; 3]) {
-        let data = build_measurement_instances(molecule, segments, color);
+    /// The measurements' dashed lines (`segments` between atoms) and their
+    /// arcs (`arcs`, built by the caller).
+    pub fn update_measurements(&mut self, device: &wgpu::Device, molecule: &Molecule, segments: &[(usize, usize)], arcs: &[BondInstance], color: [f32; 3]) {
+        let mut data = build_measurement_instances(molecule, segments, color);
+        data.extend_from_slice(arcs);
         let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("measurement_instance_buffer"),
             contents: bytemuck::cast_slice(&data),

@@ -67,7 +67,7 @@ Select two atoms for a distance, three for an angle, or four for a dihedral, in 
 
 <img class="window" src="images/measure-window.png" alt="The Measure window with a distance and an angle">
 
-Each measurement is drawn as a dashed line with its value beside the bond, or inside the angle, always readable over the molecule. Drag a label to move it. The **Measure** window lists the measurements (**×** removes one, **Remove all** every one), and **Label style** sets the font size, bold, the unit of distances (**Ångstrom** or **Bohr**), the decimal places and the colors.
+Each measurement is drawn as a dashed line with its value beside the bond, or inside the angle, always readable over the molecule. Each angle and dihedral is also marked by a thin arc, so that it is clear which one a value belongs to: an angle's arc runs between its two bonds at its middle atom, and a dihedral's goes around the middle of its central bond, from the first bond's direction to the last's, as seen along the central bond (a dihedral of 0° is a single short line). Angles at the same atom get arcs one inside the other. Untick **Arcs** in the **Measure** window to draw them without. Drag a value to move it: a thin line, in the value's color, keeps it joined to what it measures (the bond's middle, or the arc), as values beside their atoms are; **Put the labels back** returns the dragged ones to their own places. The **Measure** window lists the measurements (**×** removes one, **Remove all** every one), and **Label style** sets the font size, bold, the unit of distances (**Ångstrom** or **Bohr**), the decimal places and the colors.
 
 ![A distance and an angle in fluoromethane](images/molecule-measurements.png)
 

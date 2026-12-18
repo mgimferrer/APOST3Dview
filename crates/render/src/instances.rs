@@ -236,6 +236,20 @@ pub fn build_bond_highlight_instances(molecule: &Molecule, selected_bonds: &[usi
 /// `dashed` flag there). Not molecular bonds, so not stored on
 /// `Molecule` — the caller passes whichever atom-index pairs it wants
 /// connected.
+/// A path drawn as thin cylinders from each point to the next (a
+/// measurement's arc): solid at `radius_scale` of the bond radius, or
+/// dashed as measurement lines are.
+pub fn build_path_instances(points: &[Vec3], color: [f32; 3], dashed: bool, radius_scale: f32) -> Vec<BondInstance> {
+    points
+        .windows(2)
+        .filter_map(|pair| {
+            let segment = pair[1] - pair[0];
+            let length = segment.length();
+            (length > 1e-6).then(|| BondInstance { center: ((pair[0] + pair[1]) * 0.5).to_array(), length, axis: (segment / length).to_array(), dashed: if dashed { 1.0 } else { 0.0 }, color, radius_scale })
+        })
+        .collect()
+}
+
 pub fn build_measurement_instances(molecule: &Molecule, segments: &[(usize, usize)], color: [f32; 3]) -> Vec<BondInstance> {
     segments
         .iter()
