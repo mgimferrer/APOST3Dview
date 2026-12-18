@@ -281,6 +281,7 @@ impl App {
                     self.show_results_controls(ui);
                 });
                 self.show_results_values(ui);
+                self.show_occupation_diagram(ui);
                 self.show_selected_pair(ui);
                 self.show_enpart_quality(ui);
                 self.show_key_numbers(ui);

@@ -225,3 +225,58 @@ fn a_session_renders_from_the_command_line_as_in_the_app() {
     let written = image::open(&out).unwrap().to_rgba8();
     assert!(written.as_raw() == &expected, "the command line's picture differs from the app's");
 }
+
+/// A picture exported by APOST-3Dview carries its session (Martí,
+/// 2026-12-18): opening (or dropping) the PNG gives back the scene, its
+/// files found relative to the picture; the session inside names no file
+/// by its full path; a PNG from elsewhere says it has none.
+#[test]
+fn a_picture_carries_its_session() {
+    use egui::accesskit::{Action, ActionData, ActionRequest, Role};
+    use egui_kittest::kittest::{By, NodeT};
+    let mut first = app_with(vec![repo_dir().join("validation/gaussian/H2O-ccpVDZ.fchk")]);
+    first.run_steps(3);
+    first.get_by_label("Orbitals...").click_accesskit();
+    first.run_steps(3);
+    first.get_by_label("HOMO/LUMO").click_accesskit();
+    first.run_steps(2);
+    first.get_by_label("Generate 2 orbital(s)").click_accesskit();
+    first.run_steps(4);
+    let field = first.get_all(By::new().role(Role::SpinButton)).find(|n| n.value().as_deref() == Some("0.075")).unwrap();
+    let (target_node, target_tree) = field.accesskit_node().locate();
+    first.event(egui::Event::AccessKitActionRequest(ActionRequest { action: Action::SetValue, target_node, target_tree, data: Some(ActionData::NumericValue(0.04)) }));
+    first.run_steps(4);
+    first.state_mut().turn_view(0.5, 0.3);
+    first.run_steps(2);
+    // Saved within the project (here the repository's target folder), as a
+    // figure usually is: its files are named relative to it.
+    let folder = repo_dir().join("target/test-pictures");
+    std::fs::create_dir_all(&folder).unwrap();
+    let picture = folder.join("homo.png");
+    first.state_mut().save_picture(&picture, 400, 300).unwrap();
+
+    // Inside: the session, with no full paths.
+    let bytes = std::fs::read(&picture).unwrap();
+    let text = String::from_utf8_lossy(&bytes);
+    assert!(text.contains("apost3dview-session") && text.contains("isovalue = 0.04"), "the session is in the picture");
+    assert!(!text.contains(repo_dir().canonicalize().unwrap().to_str().unwrap()) && !text.contains("/Users/"), "no full path in the picture");
+    assert!(text.contains("file = \"../../validation/gaussian/H2O-ccpVDZ.fchk\""), "named relative to the picture");
+    // Saved far from its files (another disk branch): file names only.
+    let far = scratch_dir("picture-session").join("far.png");
+    first.state_mut().save_picture(&far, 64, 48).unwrap();
+    let far_text = String::from_utf8_lossy(&std::fs::read(&far).unwrap()).into_owned();
+    assert!(far_text.contains("file = \"H2O-ccpVDZ.fchk\"") && !far_text.contains("/Users/"), "only the file's name");
+
+    // Opened: the same scene, pixel for pixel.
+    let mut again = app_with(vec![picture.clone()]);
+    again.run_steps(4);
+    assert_eq!(again.state().surface_labels(), first.state().surface_labels());
+    let expected = image::open(&picture).unwrap().to_rgba8().into_raw();
+    assert_eq!(again.state_mut().render_image(400, 300).unwrap(), expected, "the picture's scene again");
+
+    // A PNG without a session says so.
+    let plain = scratch_dir("picture-session").join("plain.png");
+    image::RgbaImage::new(8, 8).save(&plain).unwrap();
+    let other = app_with(vec![plain]);
+    assert!(toasts(&other).iter().any(|t| t.contains("has no APOST-3Dview session in it")), "{:?}", toasts(&other));
+}

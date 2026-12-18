@@ -23,6 +23,7 @@ mod label_layout;
 mod labels;
 mod library_drawing;
 mod names;
+mod occupation_diagram;
 mod natural;
 mod orbital_sets;
 mod orbitals;

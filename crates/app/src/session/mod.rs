@@ -262,6 +262,25 @@ pub const SESSION_DUMP_VAR: &str = "APOST3DVIEW_SESSION_DUMP";
 /// Writes `text` to the dump folder (see `SESSION_DUMP_VAR`), without what
 /// differs from run to run: absolute paths, and the test runner's process
 /// id and temporary folder in the paths.
+/// The iTXt keyword under which an exported PNG carries its session.
+pub(crate) const PICTURE_SESSION_KEY: &str = "apost3dview-session";
+
+/// The session a PNG carries, if any.
+fn picture_session(path: &Path) -> Result<Option<String>, String> {
+    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let decoder = png::Decoder::new(std::io::BufReader::new(file));
+    let reader = decoder.read_info().map_err(|e| e.to_string())?;
+    let info = reader.info();
+    for chunk in &info.utf8_text {
+        if chunk.keyword == PICTURE_SESSION_KEY {
+            let mut chunk = chunk.clone();
+            chunk.decompress_text().map_err(|e| e.to_string())?;
+            return chunk.get_text().map(Some).map_err(|e| e.to_string());
+        }
+    }
+    Ok(None)
+}
+
 fn dump_session_text(kind: &str, text: &str) {
     use sha2::{Digest, Sha256};
     let Some(dir) = std::env::var_os(SESSION_DUMP_VAR) else { return };
@@ -549,7 +568,62 @@ impl App {
     /// Replaces everything open with the session in `path`.
     pub(crate) fn open_session(&mut self, path: &Path) {
         let name = crate::util::file_display_name(path);
-        let session: SessionFile = match std::fs::read_to_string(path).map_err(|e| e.to_string()).and_then(|t| toml::from_str(&t).map_err(|e| e.to_string())) {
+        match std::fs::read_to_string(path) {
+            Ok(text) => self.open_session_text(&text, path.parent().unwrap_or(Path::new(".")), &name, Some(path)),
+            Err(err) => self.show_warning(format!("Could not open the session {name}: {err}")),
+        }
+    }
+
+    /// A picture exported by APOST-3Dview: reopens the session it carries
+    /// (its files found relative to the picture).
+    pub(crate) fn open_picture(&mut self, path: &Path) {
+        let name = crate::util::file_display_name(path);
+        match picture_session(path) {
+            Ok(Some(text)) => self.open_session_text(&text, path.parent().unwrap_or(Path::new(".")), &name, None),
+            Ok(None) => self.show_warning(format!("{name} has no APOST-3Dview session in it: only pictures exported by APOST-3Dview (with Also save the session) carry one.")),
+            Err(err) => self.show_warning(format!("Could not read the picture {name}: {err}")),
+        }
+    }
+
+    /// The session for a picture saved at `picture`: files named relative
+    /// to the picture's folder only (the full paths left out, since
+    /// pictures are sent to others), checksums kept.
+    pub(crate) fn session_text_for_picture(&self, picture: &Path) -> Option<String> {
+        let folder = picture.parent().unwrap_or(Path::new("."));
+        let state = self.session_state(folder);
+        let text = toml::to_string_pretty(&state).ok()?;
+        // How many folders lie between the picture and the disk's root: a
+        // relative path climbing that far goes through the root, so it
+        // spells out the full path (with the user's name in it).
+        let depth = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf()).components().filter(|c| matches!(c, std::path::Component::Normal(_))).count();
+        Some(
+            text.lines()
+                .map(|line| match line.split_once(" = ") {
+                    // Every full path is a `..._absolute = "..."` line: emptied.
+                    Some((key, value)) if key.trim_end().ends_with("absolute") && value.starts_with('"') => format!("{key} = \"\""),
+                    // A relative one through the root: the file's name only.
+                    Some((key, value)) if value.starts_with("\"../") => {
+                        let relative = value.trim_matches('"');
+                        let up = Path::new(relative).components().take_while(|c| matches!(c, std::path::Component::ParentDir)).count();
+                        if up >= depth {
+                            format!("{key} = \"{}\"", Path::new(relative).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+                        } else {
+                            line.to_string()
+                        }
+                    }
+                    _ => line.to_string(),
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+                + "\n",
+        )
+    }
+
+    /// Opens a session from its text: `base` is the folder its files are
+    /// named relative to, `file` the session file (None for a picture's,
+    /// which Save doesn't write back to).
+    fn open_session_text(&mut self, text: &str, base: &Path, name: &str, file: Option<&Path>) {
+        let session: SessionFile = match toml::from_str(text).map_err(|e| e.to_string()) {
             Ok(session) => session,
             Err(err) => {
                 self.show_warning(format!("Could not open the session {name}: {err}"));
@@ -572,7 +646,7 @@ impl App {
         self.apply_appearance(&session.appearance);
         self.apost.color_ranges = session.color_ranges.clone();
 
-        let base = path.parent().unwrap_or(Path::new(".")).to_path_buf();
+        let base = base.to_path_buf();
         let mut problems: Vec<String> = Vec::new();
         // Frames are made when a file opens: switched on first.
         if session.structures.iter().any(|s| s.frames.is_some()) {
@@ -640,14 +714,14 @@ impl App {
         self.rebuild_measurements();
         self.rebuild_isosurface();
 
-        self.session_path = Some(path.to_path_buf());
+        self.session_path = file.map(Path::to_path_buf);
         if std::env::var_os(SESSION_DUMP_VAR).is_some()
-            && let Ok(text) = toml::to_string_pretty(&self.session_state(path.parent().unwrap_or(Path::new("."))))
+            && let Ok(text) = toml::to_string_pretty(&self.session_state(&base))
         {
             dump_session_text("reopened", &text);
         }
         if problems.is_empty() {
-            self.show_status(format!("Session {name} opened"));
+            self.show_status(if file.is_some() { format!("Session {name} opened") } else { format!("The session of {name} opened") });
         } else {
             self.show_warning(format!("Session {name} opened, but: {}.", problems.join("; ")));
         }

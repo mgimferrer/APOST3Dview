@@ -60,3 +60,5 @@ Under **Animation (GIF)**, give the **Width:** in pixels, the **Duration:** of o
 ## The session beside each figure
 
 With **Also save the session** ticked (the default), every export also writes a session next to the image: `figure.a3dview` next to `figure.png`. Opening it later gives back exactly the same picture, to change it or make it again at another size; for a figure of panels, it keeps the panels, their captions and the layout too. See [Sessions](sessions.md).
+
+The PNG carries the same session inside it, so the picture alone is enough: open it (or drop it on the window) and the scene comes back, the files found relative to the picture. The session inside a picture never names a file by its full path, since pictures are sent to others: files in the same project as the picture keep their relative path (`../calculations/job.fchk`), files elsewhere on the disk only their name (put them next to the picture to reopen it). A PNG from another program has no session; opening one says so.

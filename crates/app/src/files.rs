@@ -28,10 +28,12 @@ pub(crate) enum FileKind {
     Aim,
     ApostResults,
     Session,
+    /// A PNG exported by APOST-3Dview, which carries its session.
+    Picture,
 }
 
 impl FileKind {
-    pub(crate) const ALL: [FileKind; 7] = [FileKind::Fchk, FileKind::Molden, FileKind::Aim, FileKind::Xyz, FileKind::Cube, FileKind::ApostResults, FileKind::Session];
+    pub(crate) const ALL: [FileKind; 8] = [FileKind::Fchk, FileKind::Molden, FileKind::Aim, FileKind::Xyz, FileKind::Cube, FileKind::ApostResults, FileKind::Session, FileKind::Picture];
 
     /// For the Open menu and the file dialog's filter.
     pub(crate) fn label(self) -> &'static str {
@@ -43,6 +45,7 @@ impl FileKind {
             FileKind::Cube => "Gaussian cube (.cube)",
             FileKind::ApostResults => "APOST-3D results (.apost.json)",
             FileKind::Session => "APOST-3Dview session (.a3dview)",
+            FileKind::Picture => "Picture exported by APOST-3Dview (.png)",
         }
     }
 
@@ -57,6 +60,7 @@ impl FileKind {
             FileKind::Cube => &["cube"],
             FileKind::ApostResults => &["json"],
             FileKind::Session => &[SESSION_EXTENSION],
+            FileKind::Picture => &["png"],
         }
     }
 
@@ -144,6 +148,12 @@ impl App {
                     first_new_index = None;
                     None
                 }
+                // A picture reopens the session inside it.
+                Some(FileKind::Picture) => {
+                    self.open_picture(&path);
+                    first_new_index = None;
+                    None
+                }
                 None => {
                     self.show_warning(format!("{label}: not a supported file type"));
                     None
@@ -152,7 +162,7 @@ impl App {
             if let Some(index) = opened {
                 first_new_index.get_or_insert(index);
                 self.recent.add(&path);
-            } else if FileKind::of_path(&path) == Some(FileKind::Session) && !self.structures.is_empty() {
+            } else if matches!(FileKind::of_path(&path), Some(FileKind::Session | FileKind::Picture)) && !self.structures.is_empty() {
                 self.recent.add(&path);
             }
         }
@@ -193,7 +203,7 @@ impl App {
                 Some(self.push_structure(LoadedStructure::new(file_label(path), cube.molecule, Some(path.to_path_buf()))))
             }
             FileKind::ApostResults => self.open_results(path),
-            FileKind::Session => None,
+            FileKind::Session | FileKind::Picture => None,
         }
     }
 

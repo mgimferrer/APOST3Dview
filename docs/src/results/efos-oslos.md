@@ -53,6 +53,14 @@ In the **Surfaces** window, **Frontier** ticks the frontier EFOs of the set, in 
 
 Results files written before APOST-3D's results format 0.15 don't say which EFOs are the frontier ones; for them, **Frontier** isn't offered.
 
+## The occupation diagram
+
+**EOS occupation diagram** (or **GEOS occupation diagram**) in the APOST-3D window draws how the electrons were assigned. Each fragment is a row, with its oxidation state; each EFO is a dot on that row, placed by its occupation along the horizontal axis, from 0 to 1 electron (2 for GEOS paired EFOs; negative GEOS EFOs fall below 0). A filled dot is an EFO whose electron is assigned to the fragment, an open one an EFO whose electron is not; EFOs at nearly the same occupation are one dot, with their number above it (×9). The band between the dashed line and the solid one is the gap between the first unoccupied (FU) and the last occupied (LO) EFO, and R(%) is written above it. A diagram is drawn for each spin channel of an open shell (or once, when both spins are the same), and for the paired and unpaired EFOs of GEOS.
+
+The diagram is about occupations only, not energies: there is no energy anywhere in it, the dots are not levels, and the axis runs left to right so that it can't be read as an orbital energy diagram. EFOs are ordered by occupation because that is how EOS assigns the electrons. Hovering a dot names the EFO and its occupation (or the range of a group); clicking a single dot draws that EFO on the molecule. **Save as PNG...** writes it at 600 DPI, **Save as SVG...** as a vector drawing to edit in a drawing program. Ferrocene's (the FeCp2-EOS-OSLO example): the Fe d EFOs at 0.890 and 0.817 and the Cp EFOs at 0.795 are assigned, the third Fe d pair at 0.310 is not.
+
+![The EOS occupation diagram of ferrocene](../images/eos-occupation-diagram.png)
+
 ## Checks on the orbital files
 
 An orbital file is read the first time its orbitals are needed, and checked against the open `.fchk` (the same atoms at the same positions, the same number of basis functions) and against the results (the same APOST-3D run). A file from another calculation or another run is refused, with the reason in the **Surfaces** window: run APOST-3D again to write it anew.

@@ -109,7 +109,7 @@ pub fn text_width(text: &str, px: f32, bold: bool) -> f32 {
 }
 
 /// Paints `color` with coverage `alpha` over a straight-alpha RGBA pixel.
-fn blend_over(pixels: &mut [u8], width: u32, height: u32, x: i32, y: i32, color: [u8; 3], alpha: f32) {
+pub(crate) fn blend_over(pixels: &mut [u8], width: u32, height: u32, x: i32, y: i32, color: [u8; 3], alpha: f32) {
     if x < 0 || y < 0 || x as u32 >= width || y as u32 >= height || alpha <= 0.0 {
         return;
     }
@@ -126,7 +126,7 @@ fn blend_over(pixels: &mut [u8], width: u32, height: u32, x: i32, y: i32, color:
 /// Draws one line of `text` with its left end at `x` and its baseline at
 /// `baseline`.
 #[allow(clippy::too_many_arguments)]
-fn draw_line(pixels: &mut [u8], width: u32, height: u32, text: &str, x: f32, baseline: f32, px: f32, bold: bool, ink: [u8; 3]) {
+pub(crate) fn draw_line(pixels: &mut [u8], width: u32, height: u32, text: &str, x: f32, baseline: f32, px: f32, bold: bool, ink: [u8; 3]) {
     let font = caption_font(bold);
     let mut pen = x;
     for (run, sub) in caption_runs(text) {

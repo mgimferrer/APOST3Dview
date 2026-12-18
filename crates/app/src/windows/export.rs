@@ -33,7 +33,7 @@ impl App {
                 }
 
                 ui.checkbox(&mut self.render_export.save_session_with_image, "Also save the session")
-                    .on_hover_text("Writes name.a3dview next to the image: open it later to get exactly this picture again");
+                    .on_hover_text("Writes name.a3dview next to the image, and keeps the same session inside the PNG: open either later (or drop the PNG on the window) to get exactly this picture again. The one inside names the files only relative to the picture, never by their full path.");
                 ui.add_space(4.0);
                 let mode_before = self.render_export.figure.settings.mode;
                 ui.horizontal(|ui| {

@@ -546,6 +546,40 @@ pub struct FrontierEfos {
     pub first_unoccupied: Vec<FrontierEfo>,
 }
 
+/// One channel of an EOS or GEOS analysis, for the occupation diagram.
+#[derive(Debug, Clone)]
+pub struct EfoChannel {
+    /// "alpha", "beta", "paired" or "unpaired".
+    pub name: String,
+    /// Its orbitals are the beta block of the orbital file.
+    pub beta_orbitals: bool,
+    /// The largest occupation an EFO can have: 1 per spin, 2 when paired.
+    pub full: f64,
+    /// "gross", or "net" when the file has only those (orthogonal bases,
+    /// where they are the same).
+    pub occupation_kind: &'static str,
+    pub efos: Vec<EfoPoint>,
+    pub reliability_percent: Option<f64>,
+    pub frontier: Option<FrontierEfos>,
+    /// EOS: beta is the same as alpha (a closed shell).
+    pub same_for_beta: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct EfoPoint {
+    /// 1-based fragment numbers.
+    pub fragments: Vec<u32>,
+    /// The gross occupation.
+    pub occupation: f64,
+    /// Electrons assigned to it by the analysis.
+    pub electrons: f64,
+    /// 1-based column in the orbital file.
+    pub fchk_column: Option<usize>,
+    pub fit_percent: Option<f64>,
+    /// A GEOS negative EFO.
+    pub negative: bool,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct FrontierEfo {
     /// 1-based row of the channel's `efos` table.
@@ -655,6 +689,77 @@ impl ApostResults {
     pub fn frontier_efos(&self, analysis: &str, channel: &str) -> Option<FrontierEfos> {
         let value = self.raw.pointer(&format!("/analyses/{analysis}/{channel}/frontier_efos"))?;
         serde_json::from_value(value.clone()).ok()
+    }
+
+    /// The EFOs of each channel of an EOS or GEOS analysis, with their
+    /// occupations and the electrons assigned to them: what the occupation
+    /// diagram draws. EOS: "alpha" and "beta" (beta marked when it is the
+    /// same as alpha, and left out without electrons); GEOS: "paired" (with
+    /// the negative EFOs, below zero) and "unpaired". Empty for an analysis
+    /// not in the file.
+    pub fn efo_channels(&self, analysis: &str) -> Vec<EfoChannel> {
+        let Some(block) = self.raw.pointer(&format!("/analyses/{analysis}")) else { return Vec::new() };
+        let names: &[&str] = if analysis == "geos" { &["paired", "unpaired"] } else { &["alpha", "beta"] };
+        let column = |table: &Value, key: &str| -> Vec<Value> { table.pointer(&format!("/data/{key}")).and_then(|v| v.as_array()).cloned().unwrap_or_default() };
+        let points = |table: &Value, negative: bool| -> Vec<EfoPoint> {
+            // Gross occupations; with an orthogonal basis (Löwdin, NAO) only
+            // the net ones are written, and they are the same.
+            let gross = if table.pointer("/data/gross").is_some() { column(table, "gross") } else { column(table, "net") };
+            let (fragments, electrons, fchk, fit) = (column(table, "fragments"), column(table, "electrons"), column(table, "fchk_column"), column(table, "fit_percent"));
+            (0..gross.len())
+                .filter_map(|i| {
+                    Some(EfoPoint {
+                        fragments: fragments.get(i).and_then(|f| f.as_array()).map(|f| f.iter().filter_map(|x| x.as_u64().map(|x| x as u32)).collect()).unwrap_or_default(),
+                        occupation: gross[i].as_f64()?,
+                        electrons: electrons.get(i).and_then(|e| e.as_f64()).unwrap_or(0.0),
+                        fchk_column: fchk.get(i).and_then(|c| c.as_u64()).map(|c| c as usize),
+                        fit_percent: fit.get(i).and_then(|c| c.as_f64()),
+                        negative,
+                    })
+                })
+                .collect()
+        };
+        let mut channels = Vec::new();
+        for &name in names {
+            let Some(channel) = block.get(name) else { continue };
+            let same_as_alpha = channel.get("same_as_alpha").and_then(|v| v.as_bool()).unwrap_or(false);
+            if channel.get("no_electrons").and_then(|v| v.as_bool()).unwrap_or(false) {
+                continue;
+            }
+            if same_as_alpha {
+                if let Some(alpha) = channels.iter_mut().find(|c: &&mut EfoChannel| c.name == "alpha") {
+                    alpha.same_for_beta = true;
+                }
+                continue;
+            }
+            let Some(table) = channel.get("efos") else { continue };
+            let mut efos = points(table, false);
+            if name == "paired"
+                && let Some(negative) = block.get("negative_efos")
+            {
+                efos.extend(points(negative, true));
+            }
+            if efos.is_empty() {
+                continue;
+            }
+            channels.push(EfoChannel {
+                occupation_kind: if table.pointer("/data/gross").is_some() { "gross" } else { "net" },
+                name: name.to_string(),
+                beta_orbitals: table.get("fchk_orbitals").and_then(|v| v.as_str()) == Some("beta"),
+                full: if name == "paired" { 2.0 } else { 1.0 },
+                efos,
+                reliability_percent: channel.get("reliability_percent").and_then(|v| v.as_f64()),
+                frontier: self.frontier_efos(analysis, name),
+                same_for_beta: false,
+            });
+        }
+        channels
+    }
+
+    /// The numbers of the array at a JSON Pointer of the file (`null`s
+    /// kept as None); empty if there is none.
+    pub fn raw_numbers(&self, pointer: &str) -> Vec<Option<f64>> {
+        self.raw.pointer(pointer).and_then(|v| v.as_array()).map(|a| a.iter().map(|x| x.as_f64()).collect()).unwrap_or_default()
     }
 
     pub fn orbital_sets(&self) -> Vec<OrbitalSet> {

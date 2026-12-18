@@ -655,7 +655,7 @@ impl App {
             self.resolve_export_dpi()
         };
         match self.render_figure() {
-            Ok(figure) => match Self::write_png(&path, &figure.pixels, figure.width, figure.height, dpi) {
+            Ok(figure) => match Self::write_png(&path, &figure.pixels, figure.width, figure.height, dpi, self.picture_session(&path).as_deref()) {
                 Ok(()) => self.report_saved_image(&path),
                 Err(err) => self.show_warning(format!("Could not write {}: {err}", path.display())),
             },

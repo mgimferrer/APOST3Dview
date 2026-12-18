@@ -142,16 +142,20 @@ impl App {
     /// the correct print size automatically. `image::save_buffer` (used
     /// when `dpi` is `None`) has no metadata hook, so the DPI case goes
     /// through the lower-level `png` crate directly instead.
-    pub(crate) fn write_png(path: &std::path::Path, pixels: &[u8], width: u32, height: u32, dpi: Option<u32>) -> Result<(), String> {
-        let Some(dpi) = dpi else {
-            return image::save_buffer(path, pixels, width, height, image::ColorType::Rgba8).map_err(|err| err.to_string());
-        };
+    /// With `session`, the picture also carries the session that made it
+    /// (an iTXt chunk, `PICTURE_SESSION_KEY`): opening the PNG reopens it.
+    pub(crate) fn write_png(path: &std::path::Path, pixels: &[u8], width: u32, height: u32, dpi: Option<u32>, session: Option<&str>) -> Result<(), String> {
         let file = std::fs::File::create(path).map_err(|err| err.to_string())?;
         let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), width, height);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
-        let pixels_per_meter = (dpi as f64 / 0.0254).round() as u32;
-        encoder.set_pixel_dims(Some(png::PixelDimensions { xppu: pixels_per_meter, yppu: pixels_per_meter, unit: png::Unit::Meter }));
+        if let Some(dpi) = dpi {
+            let pixels_per_meter = (dpi as f64 / 0.0254).round() as u32;
+            encoder.set_pixel_dims(Some(png::PixelDimensions { xppu: pixels_per_meter, yppu: pixels_per_meter, unit: png::Unit::Meter }));
+        }
+        if let Some(text) = session {
+            encoder.add_itxt_chunk(crate::session::PICTURE_SESSION_KEY.to_string(), text.to_string()).map_err(|err| err.to_string())?;
+        }
         let mut writer = encoder.write_header().map_err(|err| err.to_string())?;
         writer.write_image_data(pixels).map_err(|err| err.to_string())
     }
@@ -182,7 +186,8 @@ impl App {
         match self.render_rgba(active, &settings) {
             Ok(pixels) => {
                 let dpi = self.resolve_export_dpi();
-                match Self::write_png(&path, &pixels, settings.width, settings.height, dpi) {
+                let session = self.picture_session(&path);
+                match Self::write_png(&path, &pixels, settings.width, settings.height, dpi, session.as_deref()) {
                     Ok(()) => self.report_saved_image(&path),
                     Err(err) => self.show_warning(format!("Could not write {}: {err}", path.display())),
                 }
@@ -222,6 +227,14 @@ impl App {
     /// occlusion, depth of field), at `width` x `height`, as RGBA8 rows.
     /// Without a file — for tests, and later for rendering from the
     /// command line.
+    /// Saves the current view as `path`, `width` x `height`, carrying its
+    /// session as Export does — for tests.
+    pub fn save_picture(&mut self, path: &std::path::Path, width: u32, height: u32) -> Result<(), String> {
+        let pixels = self.render_image(width, height)?;
+        let session = self.picture_session(path);
+        Self::write_png(path, &pixels, width, height, None, session.as_deref())
+    }
+
     pub fn render_image(&mut self, width: u32, height: u32) -> Result<Vec<u8>, String> {
         self.render_image_supersampled(width, height, 1)
     }
@@ -238,6 +251,12 @@ impl App {
     /// After an image is written: also writes the session next to it
     /// (same name, `.a3dview`) when "Also save the session" is ticked, so
     /// every figure keeps the exact setup that produced it.
+    /// The session a picture saved at `path` carries, when "Also save the
+    /// session" is ticked.
+    pub(crate) fn picture_session(&self, path: &std::path::Path) -> Option<String> {
+        self.render_export.save_session_with_image.then(|| self.session_text_for_picture(path)).flatten()
+    }
+
     pub(crate) fn report_saved_image(&mut self, image: &std::path::Path) {
         let image_name = crate::util::file_display_name(image);
         if !self.render_export.save_session_with_image {

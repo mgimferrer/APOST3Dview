@@ -68,7 +68,7 @@ pub fn render_session(session: &Path, out: &Path, size: [u32; 2]) -> Result<Stri
         let [w, h] = size;
         (w, h, app.render_image_supersampled(w, h, 2)?, None)
     };
-    App::write_png(out, &pixels, width, height, dpi).map_err(|e| format!("could not write {}: {e}", out.display()))?;
+    App::write_png(out, &pixels, width, height, dpi, None).map_err(|e| format!("could not write {}: {e}", out.display()))?;
     let what = if panels { "panel figure" } else { "image" };
     Ok(format!("{} written: {what}, {width}x{height} pixels", out.display()))
 }

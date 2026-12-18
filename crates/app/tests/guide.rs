@@ -295,6 +295,22 @@ fn undo_and_history() {
     snap_tool_window(&mut guide, "history-window", "History");
 }
 
+/// "The occupation diagram" (efos-oslos.md): ferrocene's EOS diagram.
+#[test]
+fn occupation_diagram() {
+    let mut guide = open_example("FeCp2-EOS-OSLO");
+    click(&mut guide, "EOS occupation diagram");
+    for label in ["Save as PNG...", "Save as SVG..."] {
+        sees(&guide, label);
+    }
+    let svg = guide.state().occupation_diagram_svg().unwrap();
+    assert!(svg.contains("R(%) = 98.5") && svg.contains("not by its energy"), "{svg}");
+    if let Some(dir) = images_dir() {
+        let (w, h, pixels) = guide.state().occupation_diagram_image(2.0).unwrap();
+        save(&dir, "eos-occupation-diagram", &image::RgbaImage::from_raw(w, h, pixels).unwrap());
+    }
+}
+
 /// "Reaction paths and other frames": the example path, the N-C distance
 /// measured as it forms, between two frames, a kept view, the line-up
 /// choices and the GIF of the frames in the Export window.

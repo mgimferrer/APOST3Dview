@@ -5,6 +5,8 @@ What changed in each version of APOST-3Dview, for its users. The newest version 
 ## Unreleased
 
 ### New
+- **A picture reopens its scene**: a PNG exported with **Also save the session** carries the session inside it; opening (or dropping) the picture gives the scene back. The session inside names files only relative to the picture, never by their full path.
+- **The EOS (and GEOS) occupation diagram**: in the APOST-3D window, each fragment a row and each EFO a dot placed by its occupation (not its energy), filled when its electron is assigned, the LO-FU gap shaded with R; hover names an EFO, a click draws it; saved as PNG (600 DPI) or SVG.
 - **Undo for every action, and a History list**: Cmd/Ctrl+Z undoes the last action (hiding atoms, a measurement, a surface and its settings, what the APOST-3D window shows, the look, an edit in Build, a structure opened or closed), Shift+Cmd/Ctrl+Z (or Ctrl+Y) redoes it; **History** in the toolbar lists them and goes back to any. The view and the selection are not actions. Build's Undo and Redo are the same.
 - **Values on chosen atoms or fragments**: in the APOST-3D window, **Values on:** **Chosen atoms** shows the values (charges, spins, populations...) of only the atoms you add from the selection, colored on their own scale; the same for fragments. Sessions keep them.
 - **A moved measurement keeps a line to what it measures**: a distance, angle or dihedral value dragged away is joined to its bond or arc by a thin line, as values beside their atoms are; **Put the labels back** in the Measure window returns them.
