@@ -620,8 +620,13 @@ fn ferrocene_iqa() {
         // size it is rendered (1328 px at 600 DPI).
         let view = print_sized(&results_view(id, focus), 40.0, 1.7).replace("labels = true\n", &format!("labels = true\n{extra}"));
         let mut structure = structure_patch(&atoms, false);
+        let mut view = view;
         if focus == 0 {
             structure.push_str(&format!("hidden_atoms = {}\n", toml_array(&atoms.hydrogens())));
+            // Numbers on one ring only (the other is the same by symmetry,
+            // its halos colored alike).
+            let ring: Vec<usize> = atoms.fragments[1].iter().copied().filter(|&a| atoms.symbols[a] == "C").collect();
+            view = view.replace("labels = true\n", &format!("labels = true\nvalues_on_chosen = true\nchosen_atoms = {}\n", toml_array(&ring)));
         }
         let patch = format!("{FIGURE_LOOK}{ranges}{structure}{view}");
         let session = out.join(format!("{name}.a3dview"));
@@ -999,7 +1004,13 @@ fn nitroprusside_figure() {
     for (name, id) in [("np-oxidation-states", "eos.fragments.oxidation_states"), ("np-bond-orders", "bond_orders.fragments.matrix")] {
         // (b) prints at about 5.7 cm; zoomed out so that the molecule and its
         // labels stay clear of the legend.
-        let patch = format!("{FIGURE_LOOK}[[structures]]\n{}", print_sized(&results_view(id, 0), 46.0, 1.6));
+        let mut view_patch = print_sized(&results_view(id, 0), 46.0, 1.6);
+        // (b) The value of the CN on the right put beyond its N, away from
+        // Fe's (side by side, "1 Fe" read as "1 Fe -1").
+        if name == "np-oxidation-states" {
+            view_patch.push_str("[structures.results_view.moved_values]\n\"fragment 4\" = [126.0, 11.0]\n");
+        }
+        let patch = format!("{FIGURE_LOOK}[[structures]]\n{view_patch}");
         let session = out.join(format!("{name}.a3dview"));
         let mut harness = build(vec![results.clone()], |_| {}, &session, &patch, view, 1.3);
         eprintln!("{name}: {:?}", harness.state().legend_title());
@@ -1017,14 +1028,17 @@ fn nitroprusside_figure() {
     for _ in 0..2 {
         patch.push_str("[[structures.surfaces]]\nisovalue = 0.05\n");
     }
-    patch.push_str(&format!("[figure.settings]\nfixed_layout = true\nrows = 1\ncolumns = 2\n{CAPTION_SIZE}"));
+    // In one row with (d)'s three panels (after the internal review): panels
+    // as wide as those (4.5 in for two), captions at 13.5 pt (about 8 pt as
+    // the row of five prints).
+    patch.push_str("[figure.settings]\nfixed_layout = true\nrows = 1\ncolumns = 2\nfigure_width_in = 4.5\nfont_size_pt = 13.5\n");
     for caption in ["LO 0.632 (Fe)", "FU 0.338 (NO)"] {
         patch.push_str(&format!("[[figure.panels]]\ncaption = \"{caption}\"\n"));
     }
     // Looking along an equatorial CN, so the Fe d lobes (between NO and the
     // CN arms) lie in the picture's plane instead of among the cyanides.
     let efo_view = octahedral_view_at(&atoms, 2, 0.12, 0.0);
-    let mut harness = build(vec![results.clone()], setup, &out.join("np-frontier-efos.a3dview"), &patch, efo_view, 0.95);
+    let mut harness = build(vec![results.clone()], setup, &out.join("np-frontier-efos.a3dview"), &patch, efo_view, 0.8);
     save_figure(&mut harness, &out, "np-frontier-efos");
 
     // (a) The whole window: the fragment bond orders seen from Fe (the
@@ -1114,7 +1128,7 @@ fn ethane_and_ammonia_borane_oslos() {
     }
     // A single-column figure (3.31 in), its captions at 8 pt as printed.
     patch.push_str("[figure.settings]\nfixed_layout = true\nrows = 1\ncolumns = 2\nfigure_width_in = 3.31\nfont_size_pt = 8.0\n");
-    for caption in ["C-C: 2.001 (CH3 + CH3)", "B-N: 1.236 (NH3)"] {
+    for caption in ["C\u{2013}C: 2.001 (CH3 + CH3)", "B\u{2013}N: 1.236 (NH3)"] {
         patch.push_str(&format!("[[figure.panels]]\ncaption = \"{caption}\"\n"));
     }
     let all: Vec<usize> = (0..8).collect();
@@ -1390,7 +1404,9 @@ fn reduced_nitroprusside_densities() {
         for _ in 0..3 {
             patch.push_str(&format!("[[structures.surfaces]]\nisovalue = {isovalue}\n"));
         }
-        patch.push_str(&format!("[figure.settings]\nfixed_layout = true\nrows = 1\ncolumns = 3\n{CAPTION_SIZE}"));
+        // Fig. 2(d) is printed in a row of five pictures: larger captions.
+        let caption_size = if name == "reduced-np-spin" { "font_size_pt = 13.5\n" } else { CAPTION_SIZE };
+        patch.push_str(&format!("[figure.settings]\nfixed_layout = true\nrows = 1\ncolumns = 3\n{caption_size}"));
         for caption in captions {
             patch.push_str(&format!("[[figure.panels]]\ncaption = \"{caption}\"\n"));
         }

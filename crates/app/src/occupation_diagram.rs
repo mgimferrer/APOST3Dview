@@ -97,6 +97,8 @@ fn draw_channel(shapes: &mut Vec<Shape>, dots: &mut Vec<DiagramDot>, channel: &E
     // The gap between the last occupied and the first unoccupied EFO.
     let lowest_occupied = channel.frontier.as_ref().and_then(|f| f.last_occupied.iter().map(|e| e.occupation).reduce(f64::min));
     let highest_unoccupied = channel.frontier.as_ref().and_then(|f| f.first_unoccupied.iter().map(|e| e.occupation).reduce(f64::max));
+    // The frontier lines' places, so counts stay off them.
+    let frontier_lines: Vec<f32> = lowest_occupied.into_iter().chain(highest_unoccupied).map(x).collect();
     if let (Some(lo_occ), Some(fu)) = (lowest_occupied, highest_unoccupied) {
         let (a, b) = (x(fu.min(lo_occ)), x(fu.max(lo_occ)));
         shapes.push(Shape::Rect { min: [a, rows_top - 4.0], max: [b, rows_bottom], fill: GAP_FILL, alpha: 0.25 });
@@ -149,7 +151,12 @@ fn draw_channel(shapes: &mut Vec<Shape>, dots: &mut Vec<DiagramDot>, channel: &E
             };
             shapes.push(Shape::Circle { center, radius: DOT, fill, stroke: Some(stroke) });
             if group.len() > 1 {
-                shapes.push(Shape::Text { at: [center[0], row_y - DOT - 2.5], text: format!("\u{d7}{}", group.len()), px: 7.5, bold: false, color: INK, align: Align::Center });
+                // Above the dot, or beside it (upper right) when a frontier
+                // line runs through it, so the line doesn't cross the count.
+                let count = format!("\u{d7}{}", group.len());
+                let on_line = frontier_lines.iter().any(|l| (l - center[0]).abs() < DOT);
+                let (at, align) = if on_line { ([center[0] + DOT + 1.0, row_y - DOT + 1.0], Align::Left) } else { ([center[0], row_y - DOT - 2.5], Align::Center) };
+                shapes.push(Shape::Text { at, text: count, px: 7.5, bold: false, color: INK, align });
             }
             let name = fragment_name(fragment, atomic_numbers);
             let spin = match channel.name.as_str() {

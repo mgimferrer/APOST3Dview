@@ -765,6 +765,11 @@ impl App {
 
     /// The labels an export of `width` x `height` shows, each as its text
     /// (lines joined by newlines) and its box on the image — for tests.
+    /// Where the 3D view was drawn last (test hook).
+    pub fn viewport_rect(&self) -> Rect {
+        self.last_viewport_rect
+    }
+
     pub fn placed_labels(&self, width: f32, height: f32) -> Vec<(String, Rect)> {
         let Some(active) = self.active_structure else { return Vec::new() };
         self.scene_labels(active, &self.camera, Rect::from_min_size(Pos2::ZERO, Vec2::new(width, height))).placed

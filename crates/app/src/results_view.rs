@@ -680,8 +680,13 @@ pub(crate) fn build_scene(results: &ApostResults, molecule: &Molecule, view: &Re
                     "\u{2248}: pair from the multipolar expansion (approximate exchange-correlation).".to_string()
                 });
             }
+            // Seen from one: the colors stay on all, the numbers only on the
+            // chosen ones (and the focus) when asked, e.g. one of two rings
+            // that are alike by symmetry.
+            let numbered: Option<Vec<usize>> = (focus.is_some() && view.values_on_chosen).then(|| view.chosen_items(on_fragments).clone());
+            let labeled = |i: usize| kept(i) && numbered.as_ref().is_none_or(|c| Some(i) == focus || c.contains(&i));
             if view.labels {
-                for (i, &v) in values.iter().enumerate().filter(|(i, _)| kept(*i)) {
+                for (i, &v) in values.iter().enumerate().filter(|(i, _)| labeled(*i)) {
                     let (text, color) = if Some(i) == focus {
                         (name(i), FOCUS_COLOR)
                     } else if approximate(i) {

@@ -109,3 +109,29 @@ fn values_can_be_shown_on_chosen_atoms_only() {
     h.run_steps(3);
     assert_eq!(h.state().labels_in_view().len(), all);
 }
+
+/// Seen from one (a matrix's row): the numbers can go on chosen atoms only
+/// while the colors stay on all (for example one of two rings alike by
+/// symmetry); the focus keeps its name.
+#[test]
+fn numbers_seen_from_one_atom_can_go_on_chosen_atoms_only() {
+    let mut h = app_with(vec![example("CH3F-GEOS").join("CH3F-GEOS.apost.json")]);
+    h.run_steps(2);
+    assert!(h.state_mut().show_on_molecule("bond_orders.atoms.matrix"));
+    h.run_steps(4);
+    let all = h.state().labels_in_view().len();
+    assert!(all >= 4, "{:?}", h.state().labels_in_view());
+    h.get_by_label("Numbers on:");
+    h.get_by_label("Chosen atoms").click_accesskit();
+    h.run_steps(3);
+    assert_eq!(h.state().labels_in_view().len(), 1, "only the focus: {:?}", h.state().labels_in_view());
+    h.get_by_label_contains("Alt/Option-drag a box");
+    h.state_mut().select_atoms(&[1]);
+    h.run_steps(3);
+    h.get_by_label("Add F2").click_accesskit();
+    h.run_steps(3);
+    assert_eq!(h.state().labels_in_view().len(), 2, "{:?}", h.state().labels_in_view());
+    h.get_by_label("All atoms").click_accesskit();
+    h.run_steps(3);
+    assert_eq!(h.state().labels_in_view().len(), all);
+}

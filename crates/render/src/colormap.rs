@@ -259,16 +259,27 @@ pub fn draw_legend_at(pixels: &mut [u8], width: u32, height: u32, legend: &Legen
 }
 
 /// `title` in lines no wider than `max` at size `px`, broken at spaces (a
-/// word longer than `max` gets a line of its own).
+/// word longer than `max` gets a line of its own). A fragment's number stays
+/// with its formula ("2 C5H5" is never split).
 fn wrap_title(title: &str, px: f32, max: f32) -> Vec<String> {
-    let mut lines: Vec<String> = Vec::new();
+    let mut words: Vec<String> = Vec::new();
+    let mut number: Option<&str> = None;
     for word in title.split(' ') {
+        match number.take() {
+            Some(n) => words.push(format!("{n} {word}")),
+            None if !word.is_empty() && word.chars().all(|c| c.is_ascii_digit()) => number = Some(word),
+            None => words.push(word.to_string()),
+        }
+    }
+    words.extend(number.map(str::to_string));
+    let mut lines: Vec<String> = Vec::new();
+    for word in words {
         match lines.last_mut() {
             Some(line) if text_width(&format!("{line} {word}"), px) <= max => {
                 line.push(' ');
-                line.push_str(word);
+                line.push_str(&word);
             }
-            _ => lines.push(word.to_string()),
+            _ => lines.push(word),
         }
     }
     lines
@@ -304,6 +315,17 @@ mod tests {
         assert_eq!(lines.len(), 2);
         assert_eq!(lines.join(" "), title);
         assert!(lines.iter().all(|l| text_width(l, 20.0) <= text_width(title, 20.0) * 0.6));
+    }
+
+    /// A fragment's number and formula stay on one line.
+    #[test]
+    fn fragment_names_stay_whole() {
+        let title = "Inter-fragment interaction energy with 2 C5H5 (TFVC), kcal/mol, log scale";
+        for fraction in [0.3, 0.4, 0.5, 0.55, 0.6, 0.7] {
+            let lines = wrap_title(title, 20.0, text_width(title, 20.0) * fraction);
+            assert_eq!(lines.join(" "), title);
+            assert!(lines.iter().all(|l| !l.ends_with(" 2") && l != "2"), "{lines:?}");
+        }
     }
 
     /// A reversed scale gives each value the color of its opposite, in the

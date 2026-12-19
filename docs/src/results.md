@@ -47,7 +47,7 @@ Values that follow from others (electron populations and counts, valences, overl
 
 A pair quantity, such as a bond order or an interaction energy, is shown in one of two ways, chosen in **Pairs:**.
 
-**Seen from one** (the default) shows it from one atom or fragment at a time: that one is drawn in gold and named in **Seen from**, and every other one takes the color of its value with it. Click another atom or fragment in the view, or choose it in **Seen from**, to see the values from there. A click on a fragment in the **Fragments** list, or on a row of the heat map or of the strongest pairs, does the same.
+**Seen from one** (the default) shows it from one atom or fragment at a time: that one is drawn in gold and named in **Seen from**, and every other one takes the color of its value with it. Click another atom or fragment in the view, or choose it in **Seen from**, to see the values from there. A click on a fragment in the **Fragments** list, or on a row of the heat map or of the strongest pairs, does the same. **Numbers on:** **Chosen atoms** (or **Chosen fragments**) writes the values only on the ones you add, while the colors stay on all: for two rings alike by symmetry, for example, the numbers of one ring are enough. A click in the view sets the focus here, so select them with an Alt/Option-drag box.
 
 **Chosen pairs** shows only the pairs you pick, much as **Measure** shows the distances you pick. Clicks in the view then select atoms as usual:
 

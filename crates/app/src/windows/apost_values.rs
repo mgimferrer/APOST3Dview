@@ -116,7 +116,7 @@ impl App {
                     ui.selectable_value(&mut view.values_on_chosen, true, format!("Chosen {what}")).on_hover_text(format!("Values only on the {what} you choose, colored on their own scale"));
                 });
                 if view.values_on_chosen {
-                    show_chosen_items(ui, results, &molecule, &selected, view, on_fragments);
+                    show_chosen_items(ui, results, &molecule, &selected, view, on_fragments, false);
                 }
             }
             if let Some(on_fragments) = focus_target(results, view) {
@@ -133,6 +133,16 @@ impl App {
                 });
                 let what = if on_fragments { "a fragment" } else { "an atom" };
                 ui.label(RichText::new(format!("Click {what} in the view to see it from there.")).small().weak());
+                let what = if on_fragments { "fragments" } else { "atoms" };
+                ui.horizontal(|ui| {
+                    ui.label("Numbers on:");
+                    ui.selectable_value(&mut view.values_on_chosen, false, format!("All {what}")).on_hover_text(format!("A number on every one of the {what}"));
+                    ui.selectable_value(&mut view.values_on_chosen, true, format!("Chosen {what}"))
+                        .on_hover_text(format!("Numbers only on the {what} you choose (for example one of two rings alike by symmetry); the colors stay on all"));
+                });
+                if view.values_on_chosen {
+                    show_chosen_items(ui, results, &molecule, &selected, view, on_fragments, true);
+                }
             }
 
             if is_energy(entry) {
@@ -436,7 +446,7 @@ pub(crate) fn energy_unit_selector(ui: &mut egui::Ui, unit: &mut EnergyUnit) {
 /// strongest pairs; two: their pair), and the list, each with an ×.
 /// The chosen atoms (or fragments) whose values are shown: added from the
 /// selection, each removable, in the order added.
-fn show_chosen_items(ui: &mut egui::Ui, results: &ApostResults, molecule: &Molecule, selected: &[usize], view: &mut ResultsView, on_fragments: bool) {
+fn show_chosen_items(ui: &mut egui::Ui, results: &ApostResults, molecule: &Molecule, selected: &[usize], view: &mut ResultsView, on_fragments: bool, clicks_focus: bool) {
     let name = |i: usize| if on_fragments { results.fragments().get(i).map(|f| fragment_name(f, &molecule.atomic_numbers)).unwrap_or_default() } else { atom_name(&molecule.atomic_numbers, i) };
     // The selection, as atoms or as the fragments they are in, not yet chosen.
     let mut picked: Vec<usize> = Vec::new();
@@ -451,7 +461,9 @@ fn show_chosen_items(ui: &mut egui::Ui, results: &ApostResults, molecule: &Molec
     }
     let what = if on_fragments { "fragment" } else { "atom" };
     if picked.is_empty() {
-        ui.label(RichText::new(format!("Select {what}s in the view (click, or Alt/Option-drag a box), then add them here.")).small().weak());
+        // Seen from one, a click sets the focus: a box selects.
+        let how = if clicks_focus { "Alt/Option-drag a box" } else { "click, or Alt/Option-drag a box" };
+        ui.label(RichText::new(format!("Select {what}s in the view ({how}), then add them here.")).small().weak());
     } else {
         let label = if picked.len() == 1 { format!("Add {}", name(picked[0])) } else { format!("Add the {} selected {what}s", picked.len()) };
         if ui.button(label).clicked() {
