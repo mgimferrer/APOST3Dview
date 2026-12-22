@@ -81,3 +81,33 @@ fn the_spin_density_matches_the_fchk_spin_density_matrix() {
     // A closed shell has none.
     assert!(parse_fchk_wavefunction(&testdata("H2O-631G.fchk")).unwrap().spin_density_weights().is_none());
 }
+
+/// The change in density between two calculations at one geometry (water,
+/// singlet and triplet): the difference of the two densities at every
+/// point, with no electrons gained or lost in all; and nothing at all
+/// between a calculation and itself.
+#[test]
+fn the_change_in_density_is_the_difference_of_both() {
+    use apost3dview_core::generate_density_change_grid;
+    let read = |name: &str| parse_fchk_wavefunction(&testdata(name)).unwrap();
+    // Another basis set on one side, another state on the other.
+    let (triplet, singlet) = (read("H2O-T-ccpVTZ.fchk"), read("H2O-631Gstar.fchk"));
+    let (t, s) = (triplet.total_density_weights(), singlet.total_density_weights());
+    let (spacing, padding) = (0.4, 7.0);
+    let change = generate_density_change_grid((&triplet.basis, &t), (&singlet.basis, &s), spacing, padding).unwrap();
+    let a = generate_density_grid(&triplet.basis, &t, spacing, padding).unwrap();
+    let b = generate_density_grid(&singlet.basis, &s, spacing, padding).unwrap();
+    assert_eq!((change.dims, change.dims), (a.dims, b.dims));
+    let largest = a.values.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+    for ((d, x), y) in change.values.iter().zip(&a.values).zip(&b.values) {
+        assert!((d - (x - y)).abs() <= 1e-6 * largest, "{d} against {x} - {y}");
+    }
+    let electrons = |values: &[f32]| values.iter().map(|v| *v as f64).sum::<f64>() * spacing.powi(3);
+    // (The coarse grid misses part of the 1s density near O, the same in both.)
+    let gained = electrons(&change.values);
+    assert!(gained.abs() < 0.02, "{gained} electrons gained");
+    assert!(change.values.iter().any(|v| *v > 0.01) && change.values.iter().any(|v| *v < -0.01));
+
+    let none = generate_density_change_grid((&triplet.basis, &t), (&triplet.basis, &t), spacing, padding).unwrap();
+    assert!(none.values.iter().all(|v| *v == 0.0));
+}

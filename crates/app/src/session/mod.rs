@@ -44,8 +44,10 @@ pub(crate) const SESSION_EXTENSION: &str = "a3dview";
 const SESSION_FORMAT: &str = "apost3dview-session";
 /// The newest session version this APOST-3Dview reads. Raised when a change
 /// means an older APOST-3Dview can't read the file: 2 = edited structures
-/// written into the session (`[structures.edited]`). A session without
-/// them is still written as version 1, readable by every release.
+/// written into the session (`[structures.edited]`), and changes from
+/// another calculation (`change_from`, surfaces of kind `density-change`),
+/// which an older one would show as plain values. A session without them is
+/// still written as version 1, readable by every release.
 const SESSION_VERSION: u32 = 2;
 
 #[derive(Serialize, Deserialize)]
@@ -187,6 +189,10 @@ struct StructureState {
     /// What the APOST-3D results show on the molecule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     results_view: Option<ResultsView>,
+    /// The values are shown as their change from this structure (its
+    /// position in the session, 1-based).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    change_from: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     selected_surface: Option<usize>,
     #[serde(default)]
@@ -440,7 +446,7 @@ fn atom_pair(molecule: &apost3dview_core::Molecule, bond: usize) -> [usize; 2] {
 impl App {
     /// The current setup as a session whose paths are relative to `base`.
     fn session_state(&self, base: &Path) -> SessionFile {
-        let structures = self
+        let mut structures: Vec<StructureState> = self
             .structures
             .iter()
             .filter_map(|structure| {
@@ -472,6 +478,7 @@ impl App {
                     results_absolute: results.results_absolute,
                     results_fingerprint: results.results_fingerprint,
                     results_view: results.results_view,
+                    change_from: None,
                     selected_surface: structure.surfaces.selected,
                     hidden_atoms,
                     added_bonds: (structure.perceived_bonds..molecule.bonds.len()).map(|i| atom_pair(molecule, i)).collect(),
@@ -515,11 +522,19 @@ impl App {
             })
             .collect();
         let figure = self.saved_figure(&positions);
+        // Which structure a change is from, by position too.
+        for (structure, position) in self.structures.iter().zip(&positions) {
+            let from = structure.apost.results.as_ref().and_then(|a| a.view.as_ref()).and_then(|v| v.change_from);
+            if let (Some(uid), Some(position)) = (from, position) {
+                structures[position - 1].change_from = self.structures.iter().position(|s| s.uid == uid).and_then(|i| positions[i]);
+            }
+        }
+        let has_changes = structures.iter().any(|s| s.change_from.is_some() || s.surfaces.iter().any(|x| matches!(x.origin, surfaces::SurfaceOrigin::DensityChange { .. })));
 
         let camera = &self.camera;
         SessionFile {
             format: SESSION_FORMAT.to_string(),
-            version: if self.structures.iter().any(build::written_inline) { 2 } else { 1 },
+            version: if has_changes || self.structures.iter().any(build::written_inline) { 2 } else { 1 },
             written_by: format!("APOST-3Dview {}", env!("CARGO_PKG_VERSION")),
             active_structure: self.active_structure,
             view: ViewState {
@@ -730,6 +745,20 @@ impl App {
         if let Some(active) = self.active_structure {
             self.camera.world_up = crate::alignment::up_in(crate::alignment::motion(self.structures[active].placement.as_ref()));
         }
+        for (position, state) in session.structures.iter().enumerate() {
+            let (Some(&index), Some(from)) = (opened.get(&position), state.change_from) else { continue };
+            let reference = from.checked_sub(1).and_then(|p| opened.get(&p)).map(|&i| self.structures[i].uid);
+            match (reference, self.structures[index].apost.results.as_mut().and_then(|a| a.view.as_mut())) {
+                (Some(uid), Some(view)) => view.change_from = Some(uid),
+                (None, Some(view)) => {
+                    // Its own values would pass for the change: show nothing.
+                    view.visible = false;
+                    problems.push(format!("the calculation {} was compared with is not open, so the change is not shown", self.structures[index].label));
+                }
+                _ => {}
+            }
+        }
+        self.update_changes();
         self.restore_figure(session.figure.as_ref(), &opened);
         self.spin_direction = Vec2::from_array(view.spin_direction).normalize_or(Vec2::X);
         self.auto_spin_speed = view.spin_speed;

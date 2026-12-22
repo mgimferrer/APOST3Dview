@@ -321,7 +321,8 @@ impl App {
             .filter(|(ticked, _)| *ticked)
             .map(|(_, spin)| spin)
             .collect();
-        if structure.surfaces.selected_alpha_mos.is_empty() && structure.surfaces.selected_beta_mos.is_empty() && densities.is_empty() {
+        let change_from = structure.surfaces.density_change_from.filter(|uid| structure.surfaces.selected_density_change && self.density_change_candidates(active).iter().any(|(u, _)| u == uid));
+        if structure.surfaces.selected_alpha_mos.is_empty() && structure.surfaces.selected_beta_mos.is_empty() && densities.is_empty() && change_from.is_none() {
             self.show_warning("No orbitals selected");
             return;
         }
@@ -370,12 +371,24 @@ impl App {
                 }
             }
         }
+        if let Some(uid) = change_from {
+            match self.density_change_from(active, uid) {
+                Ok(s) => surfaces.push(s),
+                Err(err) => {
+                    self.show_warning(format!("The change in density could not be generated: {err}"));
+                    return;
+                }
+            }
+        }
         let count = choices.len();
         let mut done = Vec::new();
         if count > 0 {
             done.push(format!("{count} orbital{}", if count == 1 { "" } else { "s" }));
         }
         done.extend(densities.iter().map(|&spin| if spin { "the spin density".to_string() } else { "the total density".to_string() }));
+        if change_from.is_some() {
+            done.push("the change in density".to_string());
+        }
         self.add_surfaces(active, surfaces, true);
         let text = done.join(" and ");
         let text = crate::util::capitalize(&text);

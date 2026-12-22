@@ -5,9 +5,10 @@
 
 use std::path::{Path, PathBuf};
 
-use apost3dview_core::{check_against_fchk, load_apost_results, parse_fchk_summary, report_path_for, ApostResults, IsosurfaceMesh};
+use apost3dview_core::{check_against_fchk, load_apost_results, parse_fchk_summary, report_path_for, ApostResults, IsosurfaceMesh, ResultsChange};
 
 use crate::app::App;
+use crate::change::ChangeState;
 use crate::results_view::ResultsView;
 
 /// Fragment colors (their envelopes), in a fixed order: fragment 1 always
@@ -68,17 +69,47 @@ pub(crate) struct ApostAttachment {
     /// Fragment envelope meshes, kept while the atom size and the hidden
     /// atoms stay the same (the key).
     pub(crate) envelope_cache: Option<(EnvelopeKey, Vec<IsosurfaceMesh>)>,
+    /// The change from another calculation (`change.rs`), while the view
+    /// shows one.
+    pub(crate) change: Option<ChangeState>,
 }
+
+/// The results shown, their view, and for a change both calculations'
+/// values with the other one's name.
+pub(crate) type ShownParts<'a> = (&'a ApostResults, &'a mut ResultsView, Option<(&'a ResultsChange, &'a str)>);
 
 impl ApostAttachment {
     fn new(results_path: &Path, results: Result<ApostResults, String>, has_fchk: bool) -> Self {
         let report_path = results.as_ref().ok().and_then(|r| report_path_for(results_path, r));
         let view = results.as_ref().ok().map(ResultsView::new);
-        Self { results_path: results_path.to_path_buf(), results, has_fchk, report_path, report_lines: None, view, envelope_cache: None }
+        Self { results_path: results_path.to_path_buf(), results, has_fchk, report_path, report_lines: None, view, envelope_cache: None, change: None }
     }
 
     pub(crate) fn without_fchk(results_path: &Path, results: ApostResults) -> Self {
         Self::new(results_path, Ok(results), false)
+    }
+
+    /// The values the view shows: the run's own, or their change from
+    /// another calculation (`None` when the two can't be compared).
+    pub(crate) fn shown_results(&self) -> Option<&ApostResults> {
+        let results = self.results.as_ref().ok()?;
+        match self.view.as_ref().and_then(|v| v.change_from) {
+            None => Some(results),
+            Some(_) => self.change.as_ref()?.result.as_ref().ok().map(|c| &c.change),
+        }
+    }
+
+    /// The same with the view, to change it, and, for a change, both
+    /// calculations' values and the other one's name.
+    pub(crate) fn shown_parts(&mut self) -> Option<ShownParts<'_>> {
+        let results = self.results.as_ref().ok()?;
+        let view = self.view.as_mut()?;
+        if view.change_from.is_none() {
+            return Some((results, view, None));
+        }
+        let state = self.change.as_ref()?;
+        let change = state.result.as_ref().ok()?;
+        Some((&change.change, view, Some((change, &state.reference_label))))
     }
 
     pub(crate) fn file_name(&self) -> String {

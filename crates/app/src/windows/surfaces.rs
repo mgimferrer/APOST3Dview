@@ -319,6 +319,25 @@ impl App {
                     .on_hover_text("Alpha minus beta density: positive where alpha electrons are in excess");
             }
         });
+        // The change in density from another open calculation at the same
+        // geometry (an oxidized or excited state), if there is one.
+        let others = self.density_change_candidates(active);
+        if !others.is_empty() {
+            let chosen = &mut self.structures[active].surfaces;
+            let from = chosen.density_change_from.filter(|u| others.iter().any(|(uid, _)| uid == u)).unwrap_or(others[0].0);
+            chosen.density_change_from = Some(from);
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut chosen.selected_density_change, "Change in density from")
+                    .on_hover_text("This density minus that of another open calculation at the same geometry: electrons gained in the positive color, lost in the negative one");
+                let name = |uid: u64| others.iter().find(|(u, _)| *u == uid).map(|(_, n)| n.clone()).unwrap_or_default();
+                egui::ComboBox::from_id_salt("density_change_from").width(150.0).selected_text(name(from)).show_ui(ui, |ui| {
+                    for (uid, label) in &others {
+                        ui.selectable_value(&mut chosen.density_change_from, Some(*uid), label);
+                    }
+                });
+            });
+        }
+        let has_change = !others.is_empty();
         // A part of the molecule: its share of the densities, w(r) rho(r),
         // with the real-space atoms of the results file (TFVC, Becke), or
         // without results TFVC atoms from the density itself.
@@ -431,7 +450,7 @@ impl App {
         ui.add_space(4.0);
         let structure = &self.structures[active];
         let selected_count = structure.surfaces.selected_alpha_mos.len() + structure.surfaces.selected_beta_mos.len();
-        let density_count = usize::from(structure.surfaces.selected_total_density) + usize::from(structure.surfaces.selected_spin_density && has_spin);
+        let density_count = usize::from(structure.surfaces.selected_total_density) + usize::from(structure.surfaces.selected_spin_density && has_spin) + usize::from(structure.surfaces.selected_density_change && has_change);
         let label = match density_count {
             0 => format!("Generate {selected_count} orbital(s)"),
             n => format!("Generate {} surface(s)", selected_count + n),
@@ -600,7 +619,7 @@ impl App {
         let surface = &mut structure.surfaces.list[index];
         let own_defaults = surface.default_settings(self.orbital_colors);
         let translucent_opacity = surface.translucent_opacity();
-        let is_density = surface.density().is_some();
+        let is_density = surface.density().is_some() || surface.is_density_change();
 
         ui.add_space(6.0);
         ui.separator();

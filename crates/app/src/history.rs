@@ -551,6 +551,10 @@ impl App {
             }
             if s.results_view != t.results_view {
                 let (va, vb) = (s.results_view.as_ref(), t.results_view.as_ref());
+                if va.and_then(|v| v.change_from) != vb.and_then(|v| v.change_from) {
+                    let from = vb.and_then(|v| v.change_from).and_then(|uid| self.structures.iter().find(|x| x.uid == uid));
+                    return (String::new(), from.map_or_else(|| format!("Values of {label}, not their change"), |x| format!("Change from {}", x.label)));
+                }
                 if va.map(|v| &v.shown) != vb.map(|v| &v.shown) {
                     let shown = vb.map(|v| self.shown_name(t.uid, &v.shown)).unwrap_or_default();
                     return (String::new(), format!("Showed: {shown}"));
@@ -572,7 +576,7 @@ impl App {
                 .iter()
                 .find(|s| s.uid == uid)
                 .and_then(|s| s.apost.results.as_ref())
-                .and_then(|a| a.results.as_ref().ok())
+                .and_then(|a| a.shown_results())
                 .and_then(|r| r.entry(id).map(|e| e.title.clone()))
                 .unwrap_or_else(|| id.clone()),
         }

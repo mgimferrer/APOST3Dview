@@ -95,6 +95,20 @@ fn looks_like_molden(path: &Path) -> bool {
         })
 }
 
+/// The wavefunction of a file and, for a `.fchk`, its correlated densities,
+/// without opening it as a structure.
+pub(crate) fn read_wavefunction(path: &Path) -> Result<(Wavefunction, Option<crate::natural::Densities>), String> {
+    let wavefunction = match FileKind::of_path(path) {
+        Some(FileKind::Fchk) => parse_fchk_wavefunction(path),
+        Some(FileKind::Molden) => parse_molden_wavefunction(path),
+        Some(FileKind::Aim) => apost3dview_core::parse_aim_wavefunction(path),
+        _ => return Err(format!("{} holds no wavefunction", file_label(path))),
+    };
+    let wavefunction = wavefunction.map_err(|err| format!("{}: {err}", file_label(path)))?;
+    let densities = if FileKind::of_path(path) == Some(FileKind::Fchk) { crate::natural::load_densities(path, &wavefunction).0 } else { None };
+    Ok((wavefunction, densities))
+}
+
 impl App {
     /// Shows the native file dialog, filtered to one kind of file, or to
     /// every supported kind when `kind` is `None`, and opens the choice.

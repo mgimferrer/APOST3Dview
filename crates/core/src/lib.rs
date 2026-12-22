@@ -27,7 +27,7 @@ pub mod units;
 pub mod wavefunction;
 pub mod xyz;
 
-pub use apost::{EfoChannel, EfoPoint, 
+pub use apost::{change_between, ResultsChange, EfoChannel, EfoPoint, 
     check_against_fchk, check_orbital_file, check_orbital_file_id, orbital_file_run_id, find_results_for, fragment_coverage, fragment_of_atom, is_results_file, load_apost_results, parse_apost_results,
     report_path_for, results_path_for, wavefunction_path_for, ApostResults, Enpart, EnpartFunctional, Fragment, FunctionalComponent, GeosDistance, TwoElectronIntegration, ENPART_TERMS, GEOS_DISTANCE_IDS, FragmentCoverage, FrontierEfo, FrontierEfos, FrontierKind, FrontierOrbital, IndexEntry, MatrixObject, OrbitalDetail, OrbitalLabel, OrbitalSet,
     Quantity, QuantityKind, TableCell, TableColumn, TableObject,
@@ -75,7 +75,7 @@ pub(crate) fn parse_fortran<T: std::str::FromStr>(token: &str) -> Option<T> {
     None
 }
 pub use element::{atomic_number_from_symbol, element_data, hill_formula, ElementData};
-pub use gto::{density_at_points, evaluate_basis_functions, evaluate_mo, generate_density_grid, generate_density_part_grid, generate_mo_grids, generate_weighted_mo_grids};
+pub use gto::{density_at_points, evaluate_basis_functions, evaluate_mo, generate_density_change_grid, generate_density_grid, generate_density_part_grid, generate_mo_grids, generate_weighted_mo_grids};
 pub use interpolation::refine_grid;
 pub use isosurface::{extract_isosurface, IsosurfaceMesh};
 pub use measurement::{measure, measurement_arc, MeasurementArc, MeasurementKind};

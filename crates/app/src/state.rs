@@ -171,6 +171,10 @@ pub(crate) struct StructureSurfaces {
     /// electrostatic potential: one per density (as `density_atoms`).
     pub(crate) charges: Vec<(Option<String>, std::sync::Arc<apost3dview_core::ChargeDistribution>)>,
     pub(crate) selected_spin_density: bool,
+    /// The change in density from another open calculation at this geometry
+    /// (its uid; `None`: the first there is), ticked beside the densities.
+    pub(crate) selected_density_change: bool,
+    pub(crate) density_change_from: Option<u64>,
     /// The part of the molecule the ticked densities are drawn for: the
     /// whole molecule (`None`), or its share of them (atomic and fragment
     /// densities with APOST-3D's real-space atoms).

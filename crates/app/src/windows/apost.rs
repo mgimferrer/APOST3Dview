@@ -292,7 +292,7 @@ impl App {
                 let selected_atoms = structure.selected_atoms.clone();
                 let Some(attachment) = structure.apost.results.as_mut() else { return };
                 let Ok(results) = &attachment.results else { return };
-                let focus_mode = attachment.view.as_ref().and_then(|v| focus_target(results, v)) == Some(true);
+                let focus_mode = attachment.shown_results().zip(attachment.view.as_ref()).and_then(|(r, v)| focus_target(r, v)) == Some(true);
                 if results.molecule.is_some() {
                     fragment_action = show_fragments(ui, results, &atomic_numbers, &selected_atoms, focus_mode).map(|a| (a, focus_mode));
                 }

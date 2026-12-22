@@ -10,8 +10,16 @@ use egui::{Color32, RichText, Sense};
 
 use crate::app::App;
 use crate::names::{atom_name, fragment_name};
+use super::apost_change::{change_table, change_text, ChangeRow};
 use crate::util::rgb_to_color32;
 use crate::results_view::{build_scene, display_unit, enpart_term, enpart_term_name, is_energy, scaled_quantity, reversed_colors, EnergyUnit, focus_target, pair_target, values_target, PairDisplay, PairStyle, ChosenPair, strongest_unchosen_pairs, choice_label, grouped_entries, is_secondary, matrix_meanings, range_key, shows_diagonal, shown_entry, ResultsView, Shown, FOCUS_COLOR};
+
+/// A quantity's name in the Show menu: "Atomic charges (TFVC)" for a
+/// change too, since "Change from:" is right above it and the legend says
+/// it in full.
+fn menu_label(label: &str) -> String {
+    label.strip_prefix("Change in ").map_or_else(|| label.to_string(), crate::util::capitalize)
+}
 
 fn shown_label(results: &ApostResults, view: &ResultsView) -> String {
     match &view.shown {
@@ -38,19 +46,20 @@ impl App {
     /// "On the molecule": the one choice of what to draw, and how.
     pub(crate) fn show_results_controls(&mut self, ui: &mut egui::Ui) {
         let Some(active) = self.active_structure else { return };
+        self.show_change_from_row(ui);
         let list_other = &mut self.apost.list_other_values;
         let structure = &mut self.structures[active];
         let molecule = structure.molecule.clone();
         let selected = structure.selected_atoms.clone();
         let Some(attachment) = structure.apost.results.as_mut() else { return };
-        let (Ok(results), Some(view)) = (&attachment.results, attachment.view.as_mut()) else { return };
+        let Some((results, view, _)) = attachment.shown_parts() else { return };
         if results.molecule.is_none() {
             return;
         }
 
         ui.horizontal(|ui| {
             ui.label("Show");
-            egui::ComboBox::from_id_salt("results_shown").width(250.0).selected_text(shown_label(results, view)).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("results_shown").width(250.0).selected_text(menu_label(&shown_label(results, view))).show_ui(ui, |ui| {
                 ui.selectable_value(&mut view.shown, Shown::Nothing, "Nothing");
                 if !results.fragments().is_empty() {
                     ui.selectable_value(&mut view.shown, Shown::Fragments, "Fragments");
@@ -61,7 +70,7 @@ impl App {
                     for choice in choices {
                         let value = Shown::Quantity(choice.entry.id.clone());
                         let selected = view.shown == value && shows_diagonal(results, view) == choice.diagonal;
-                        if ui.selectable_label(selected, &choice.label).clicked() {
+                        if ui.selectable_label(selected, menu_label(&choice.label)).clicked() {
                             view.shown = value;
                             view.diagonal = choice.diagonal;
                             view.focus = 0;
@@ -242,12 +251,19 @@ impl App {
         let Some(active) = self.active_structure else { return };
         let structure = &mut self.structures[active];
         let molecule = structure.molecule.clone();
+        let this_name = structure.label.clone();
         let Some(attachment) = structure.apost.results.as_mut() else { return };
-        let (Ok(results), Some(view)) = (&attachment.results, attachment.view.as_mut()) else { return };
+        // Whether the quantity itself has a sign (its change always does).
+        let own_values_signed = attachment.view.as_ref().and_then(|v| shown_entry(attachment.results.as_ref().ok()?, v)).is_none_or(|e| e.signed.unwrap_or(false));
+        let Some((results, view, change)) = attachment.shown_parts() else { return };
         let Some(entry) = shown_entry(results, view).cloned() else { return };
         let Ok(quantity) = results.quantity(&entry) else { return };
         let (factor, unit) = display_unit(&entry, view);
         let quantity = scaled_quantity(quantity, factor);
+        // For a change: the other calculation's values, and both names. A
+        // signed quantity (a charge) keeps its signs in the table.
+        let change = change.and_then(|(c, reference_name)| Some((scaled_quantity(c.reference.quantity(&entry).ok()?, factor), reference_name.to_string())));
+        let own_signed = change.is_some() && own_values_signed;
         let on_fragments = entry.kind.on_fragments();
         let names: Vec<String> = if on_fragments {
             results.fragments().iter().map(|f| fragment_name(f, &molecule.atomic_numbers)).collect()
@@ -260,6 +276,14 @@ impl App {
 
         egui::CollapsingHeader::new(RichText::new(&entry.title).strong()).id_salt("results_values").default_open(true).show(ui, |ui| match &quantity {
             Quantity::Scalar(_) | Quantity::Table(_) => {}
+            Quantity::Vector(values) if change.is_some() => {
+                let Some((Quantity::Vector(before), reference)) = &change else { return };
+                let rows: Vec<ChangeRow> = names.iter().enumerate().map(|(i, name)| ChangeRow { name: name.clone(), reference: before[i], change: values[i] }).collect();
+                if ui.button("Copy").on_hover_text("Both calculations' values and the change, as tab-separated text, for a spreadsheet").clicked() {
+                    ui.ctx().copy_text(change_text(&rows, reference, &this_name));
+                }
+                change_table(ui, "results_change", &rows, [reference, &this_name], decimals, own_signed, |v| scale.map(|s| rgb_to_color32(s.color(v))));
+            }
             Quantity::Vector(values) => {
                 if ui.button("Copy").on_hover_text("As tab-separated text, for a spreadsheet").clicked() {
                     let text: String = names.iter().zip(values).map(|(n, v)| format!("{n}\t{}\n", v.map(|x| x.to_string()).unwrap_or_default())).collect();
@@ -298,7 +322,22 @@ impl App {
                 if let Some(focus) = heat_map(ui, matrix, &meanings, &names, view.focus, diverging) {
                     view.focus = focus;
                 }
-                if let Some(focus) = strongest_pairs(ui, matrix, &names, decimals) {
+                if let Some((Quantity::Matrix(before), reference)) = &change {
+                    // Every pair, the largest change first.
+                    let n = names.len();
+                    let mut pairs: Vec<(usize, usize)> = (0..n).flat_map(|i| ((i + 1)..n).map(move |j| (i, j))).filter(|&(i, j)| matrix.get(i, j).is_some()).collect();
+                    pairs.sort_by(|&(a, b), &(c, d)| matrix.get(c, d).unwrap_or(0.0).abs().total_cmp(&matrix.get(a, b).unwrap_or(0.0).abs()));
+                    let rows: Vec<ChangeRow> = pairs.iter().map(|&(i, j)| ChangeRow { name: format!("{} - {}", names[i], names[j]), reference: before.get(i, j), change: matrix.get(i, j) }).collect();
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("Largest changes").small().weak());
+                        if ui.button("Copy pairs").on_hover_text("Both calculations' values and the change of every pair, as tab-separated text").clicked() {
+                            ui.ctx().copy_text(change_text(&rows, reference, &this_name));
+                        }
+                    });
+                    if let Some(row) = change_table(ui, "results_change_pairs", &rows, [reference, &this_name], decimals, own_signed, |v| scale.map(|s| rgb_to_color32(s.color(v)))) {
+                        view.focus = pairs[row].0;
+                    }
+                } else if let Some(focus) = strongest_pairs(ui, matrix, &names, decimals) {
                     view.focus = focus;
                 }
             }
@@ -320,7 +359,8 @@ impl App {
         // Total first, then its parts, as the term selector lists them.
         let order = |id: &str| enpart_term(id).and_then(|(t, _)| apost3dview_core::ENPART_TERMS.iter().position(|x| *x == t)).unwrap_or(usize::MAX);
         iqa.sort_by_key(|(entry, _)| order(&entry.id));
-        let enpart = structure.apost.results.as_ref().and_then(|x| x.results.as_ref().ok()).and_then(|r| r.enpart());
+        let enpart = structure.apost.results.as_ref().and_then(|x| x.shown_results()).and_then(|r| r.enpart());
+        let is_change = iqa.iter().chain(&other).any(|(e, _)| e.change);
         let energy_unit = structure.apost.results.as_ref().and_then(|x| x.view.as_ref()).map(|v| v.energy_unit).unwrap_or_default();
         let (factor, d) = (energy_unit.factor(), energy_unit.decimals());
         egui::CollapsingHeader::new(RichText::new(format!("Selected pair {pair}")).strong()).id_salt("results_pair").default_open(true).show(ui, |ui| {
@@ -328,13 +368,13 @@ impl App {
                 for (entry, value) in &other {
                     ui.label(&entry.title);
                     let d = entry.decimals.unwrap_or(6).min(6);
-                    ui.label(RichText::new(format!("{value:.d$}")).monospace());
+                    ui.label(RichText::new(if is_change { format_signed(*value, d) } else { format!("{value:.d$}") }).monospace());
                     ui.end_row();
                 }
             });
             if !iqa.is_empty() {
                 ui.add_space(4.0);
-                ui.label(RichText::new(format!("Inter-atomic interaction energy (IQA), {}", energy_unit.name())).small().weak());
+                ui.label(RichText::new(format!("{} (IQA), {}", if is_change { "Change in inter-atomic interaction energy" } else { "Inter-atomic interaction energy" }, energy_unit.name())).small().weak());
                 egui::Grid::new("results_pair_iqa").num_columns(2).spacing([12.0, 3.0]).striped(true).show(ui, |ui| {
                     for (entry, value) in &iqa {
                         let Some((term, _)) = enpart_term(&entry.id) else { continue };

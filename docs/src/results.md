@@ -97,3 +97,4 @@ With two atoms selected, **Selected pair** lists every pair value APOST-3D compu
 - [Local spin](results/local-spin.md)
 - [Energy partitioning (IQA)](results/iqa.md)
 - [Effective fragment orbitals and OSLOs](results/efos-oslos.md)
+- [The change between two calculations](results/change.md): any of these values as its change from another calculation of the same molecule

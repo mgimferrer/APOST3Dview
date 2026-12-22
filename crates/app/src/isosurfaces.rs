@@ -182,6 +182,10 @@ pub(crate) enum SurfaceSource {
     /// `None`), or from the natural orbitals of the `.fchk`'s density
     /// matrix of that kind ("MP2", "SCF" for a correlated 1-RDM).
     Density { spin: bool, spacing_bohr: f64, padding_bohr: f64, natural: Option<String>, part: Option<DensityPart> },
+    /// The structure's density minus that of another calculation at the
+    /// same geometry (`change.rs`), read from its file `reference`; the
+    /// density matrices as for `Density`.
+    DensityChange { spacing_bohr: f64, padding_bohr: f64, reference: PathBuf, natural: Option<String>, reference_natural: Option<String> },
 }
 
 /// A part of the molecule whose share of the density is drawn, w_F(r)
@@ -217,6 +221,12 @@ pub(crate) fn density_settings(spin: bool, pair: OrbitalColors) -> SurfaceSettin
             ..defaults
         }
     }
+}
+
+/// How a change in density is first drawn: ±0.004 e/bohr^3, gained in the
+/// positive color, lost in the negative one.
+pub(crate) fn change_settings(pair: OrbitalColors) -> SurfaceSettings {
+    SurfaceSettings { isovalue: 0.004, both_signs: true, ..pair.surface_settings() }
 }
 
 pub(crate) struct Surface {
@@ -379,6 +389,11 @@ impl Surface {
         }
     }
 
+    /// A change in density between two calculations.
+    pub(crate) fn is_density_change(&self) -> bool {
+        matches!(self.source, SurfaceSource::DensityChange { .. })
+    }
+
     /// "0.075", "±0.01": the isovalue as the surface list shows it.
     pub(crate) fn isovalue_text(&self) -> String {
         let value = format!("{:.4}", self.settings.isovalue);
@@ -388,6 +403,9 @@ impl Surface {
 
     /// What the Default button goes back to, in the orbital colors `pair`.
     pub(crate) fn default_settings(&self, pair: OrbitalColors) -> SurfaceSettings {
+        if self.is_density_change() {
+            return change_settings(pair);
+        }
         self.density().map_or_else(|| pair.surface_settings(), |spin| density_settings(spin, pair))
     }
 
@@ -807,6 +825,7 @@ fn sort_key(surface: &Surface) -> (u8, String, bool, usize, Vec<NamePart>) {
     let name = natural_parts(&surface.label);
     match &surface.source {
         SurfaceSource::Density { spin, natural, .. } => (0, natural.clone().unwrap_or_default(), *spin, 0, name),
+        SurfaceSource::DensityChange { natural, .. } => (0, natural.clone().unwrap_or_default(), true, 1, name),
         SurfaceSource::Orbital { choice, set: None, .. } => (1, String::new(), choice.beta, choice.mo_index, name),
         SurfaceSource::Orbital { choice, set: Some(set), .. } => (2, set.clone(), choice.beta, choice.mo_index, name),
         SurfaceSource::Cube(_) => (3, String::new(), false, 0, name),

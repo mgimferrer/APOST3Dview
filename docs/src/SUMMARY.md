@@ -18,6 +18,7 @@
     - [Local spin](results/local-spin.md)
     - [Energy partitioning (IQA)](results/iqa.md)
     - [Effective fragment orbitals and OSLOs](results/efos-oslos.md)
+    - [The change between two calculations](results/change.md)
 - [Making an APOST-3D input](input.md)
 - [Appearance](appearance.md)
 - [Figures and videos](figures.md)

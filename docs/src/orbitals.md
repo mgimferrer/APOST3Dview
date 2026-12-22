@@ -20,7 +20,7 @@ The orbitals are added to the list of surfaces, named "HOMO", "LUMO", "MO 12", o
 
 ## Densities
 
-Above the list of orbitals, tick **Total density**, and for an open-shell calculation also **Spin density** (alpha minus beta), then click the generate button. The total density starts translucent around the molecule, the spin density with both signs.
+Above the list of orbitals, tick **Total density**, and for an open-shell calculation also **Spin density** (alpha minus beta), then click the generate button. The total density starts translucent around the molecule, the spin density with both signs. With another calculation of the same molecule open at the same geometry, **Change in density from** draws the difference of the two ([The change between two calculations](results/change.md)).
 
 ### The density of an atom or a fragment
 

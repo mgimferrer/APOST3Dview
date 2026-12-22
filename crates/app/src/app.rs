@@ -601,6 +601,7 @@ impl App {
         }
         // Kept aside: undoing the close brings it back.
         let closed = self.structures.remove(index);
+        self.forget_change_reference(closed.uid);
         self.history.park(closed);
         self.forget_structure_panels(index);
         match self.active_structure {

@@ -24,10 +24,11 @@ fn case_studies() -> Option<PathBuf> {
 }
 
 /// (folder, job, orbital sets in the Surfaces window's Orbitals menu).
-const RUNS: [(&str, &str, &[&str]); 15] = [
+const RUNS: [(&str, &str, &[&str]); 16] = [
     ("nitroprusside", "NP-EOS", &["EOS EFOs"]),
     ("p-benzyne", "pB-CAS22", &[]),
     ("FeCp2", "FeCp2-EOS-OSLO", &["EOS EFOs", "OSLOs"]),
+    ("Ferrocenium", "FcPv-EOS", &["EOS EFOs"]),
     ("FeCp2", "FeCp2-IQA", &[]),
     ("FeCp2", "FeCp2-IQA-ALLPAIRS", &[]),
     ("oslo-ethane-borane", "H3CCH3-OSLO", &["OSLOs"]),
@@ -692,6 +693,86 @@ fn ferrocene_iqa_chosen_pairs() {
         eprintln!("{name}: {:?}", harness.state().legend_title());
         save_png(&mut harness, &out.join(format!("{name}.png")), 1328, 1500);
         harness.state().save_session_to(&session).unwrap();
+    }
+}
+
+/// Fig. 8, added in the revision: what one oxidation changes. Ferrocenium
+/// at the geometry of ferrocene, every value as its change from ferrocene:
+/// (a) the spin populations and (b) the charges of the fragments, on one
+/// range each, (c) the density. The numbers the program shows are checked
+/// against the two results files and against what an oxidation must give:
+/// one electron less, one unpaired electron more.
+#[test]
+fn ferrocenium_change() {
+    let Some(dir) = case_studies() else { return };
+    let files = vec![dir.join("Ferrocenium/FcPv-EOS.apost.json"), dir.join("FeCp2/FeCp2-EOS-OSLO.apost.json")];
+    let (cation, neutral) = (read_results(&files[0]), read_results(&files[1]));
+    let atoms = Atoms::of(&cation);
+    let vector = |results: &ApostResults, id: &str| match results.entry(id).map(|e| results.quantity(e).unwrap()) {
+        Some(apost3dview_core::apost::Quantity::Vector(values)) => values.into_iter().map(|v| v.unwrap()).collect::<Vec<f64>>(),
+        None => vec![0.0; 3], // ferrocene, a closed shell, has no spin populations
+        _ => panic!("{id} is not a vector"),
+    };
+    let mut harness = app_with(files.clone());
+    harness.run_steps(3);
+    assert!(harness.state_mut().show_change_from(Some(1)));
+    for id in ["populations.fragments.charges", "populations.fragments.spin"] {
+        assert!(harness.state_mut().show_on_molecule(id));
+        harness.run_steps(3);
+        let expected: Vec<f64> = vector(&cation, id).iter().zip(vector(&neutral, id)).map(|(a, b)| a - b).collect();
+        eprintln!("{id}: {expected:?} from {:?} and {:?}", vector(&cation, id), vector(&neutral, id));
+        assert!((expected.iter().sum::<f64>() - 1.0).abs() < 2e-3, "{id}: one electron, {expected:?}");
+        let labels: Vec<String> = harness.state().placed_labels(1328.0, 1500.0).into_iter().map(|(text, _)| text).collect();
+        for change in expected {
+            let text = format!("{}{:.2}", if change < 0.0 { '\u{2212}' } else { '+' }, change.abs());
+            assert!(labels.iter().any(|l| l.contains(&text)), "{id}: {text} not in {labels:?}");
+        }
+    }
+    eprintln!("{:?}", harness.state().change_notes());
+    drop(harness);
+
+    // The figures, or the user guide's picture of them (results/change.md).
+    let images = std::env::var_os("APOST3DVIEW_GUIDE_IMAGES").map(PathBuf::from);
+    let Some(out) = figures_dir().or_else(|| images.as_ref().map(|_| common::scratch_dir("ferrocenium-guide"))) else { return };
+    // Ferrocene on its side, as in Fig. 5 (a).
+    let axis = atoms.centroid(&atoms.fragments[2]) - atoms.centroid(&atoms.fragments[1]);
+    let front = atoms.fragments[1].iter().copied().find(|&a| atoms.symbols[a] == "C").unwrap();
+    let toward = atoms.positions[front] - atoms.centroid(&atoms.fragments[1]);
+    let side = orientation(axis.cross(toward), axis, 0.45, 0.35);
+    for (name, id) in [("ferrocenium-spin-change", "populations.fragments.spin"), ("ferrocenium-charge-change", "populations.fragments.charges")] {
+        let patch = format!("{FIGURE_LOOK}{}{}", structure_patch(&atoms, false), print_sized(&results_view(id, 0), 40.0, 1.7));
+        let session = out.join(format!("{name}.a3dview"));
+        let setup = |harness: &mut egui_kittest::Harness<'static, apost3dview::App>| {
+            assert!(harness.state_mut().show_change_from(Some(1)));
+            harness.run_steps(3);
+        };
+        let mut harness = build(files.clone(), setup, &session, &patch, side, 1.6);
+        eprintln!("{name}: {:?}", harness.state().legend_title());
+        save_png(&mut harness, &out.join(format!("{name}.png")), 1328, 1500);
+        harness.state().save_session_to(&session).unwrap();
+    }
+    let name = "ferrocenium-density-change";
+    let session = out.join(format!("{name}.a3dview"));
+    let setup = |harness: &mut egui_kittest::Harness<'static, apost3dview::App>| {
+        assert!(harness.state_mut().show_change_from(Some(1)));
+        harness.run_steps(3);
+        click(harness, "Draw the change in density");
+        harness.run_steps(3);
+        assert!(harness.state_mut().show_on_molecule("nothing"));
+        harness.run_steps(3);
+    };
+    let patch = format!("{FIGURE_LOOK}{}[[structures.surfaces]]\nisovalue = 0.004\nrefinement = 2\n", structure_patch(&atoms, false));
+    let mut harness = build(files, setup, &session, &patch, side, 1.15);
+    save_png(&mut harness, &out.join(format!("{name}.png")), 1328, 1500);
+    harness.state().save_session_to(&session).unwrap();
+    if let Some(images) = images {
+        let mut row = image::RgbaImage::from_pixel(3 * 1328, 1100, image::Rgba([255, 255, 255, 255]));
+        for (k, name) in ["spin", "charge", "density"].iter().enumerate() {
+            let picture = image::open(out.join(format!("ferrocenium-{name}-change.png"))).unwrap().to_rgba8();
+            let cut = image::imageops::crop_imm(&picture, 0, 340, 1328, 1100).to_image();
+            image::imageops::replace(&mut row, &cut, (k * 1328) as i64, 0);
+        }
+        image::imageops::resize(&row, 1328, 367, image::imageops::FilterType::Lanczos3).save(images.join("case-ferrocenium-change.png")).unwrap();
     }
 }
 

@@ -22,7 +22,7 @@ impl App {
             return None;
         }
         let attachment = structure.apost.results.as_ref()?;
-        let results = attachment.results.as_ref().ok()?;
+        let results = attachment.shown_results()?;
         let view = attachment.view.as_ref()?;
         Some(build_scene(results, &structure.molecule, view, &self.apost.color_ranges))
     }
@@ -205,7 +205,7 @@ impl App {
     pub(crate) fn focus_for_atom(&self, atom: usize) -> Option<usize> {
         let structure = self.structures.get(self.active_structure?)?;
         let attachment = structure.apost.results.as_ref()?;
-        let Ok(results) = &attachment.results else { return None };
+        let results = attachment.shown_results()?;
         let view = attachment.view.as_ref()?;
         match focus_target(results, view)? {
             true => results.fragments().iter().position(|f| f.atoms.contains(&(atom + 1))),
@@ -225,7 +225,7 @@ impl App {
     /// (entry, value) — for the two-atom selection.
     pub(crate) fn pair_values(&self, a: usize, b: usize) -> Vec<(apost3dview_core::IndexEntry, f64)> {
         let Some(structure) = self.active_structure.and_then(|i| self.structures.get(i)) else { return Vec::new() };
-        let Some(Ok(results)) = structure.apost.results.as_ref().map(|a| &a.results) else { return Vec::new() };
+        let Some(results) = structure.apost.results.as_ref().and_then(|a| a.shown_results()) else { return Vec::new() };
         results
             .entries(apost3dview_core::QuantityKind::AtomMatrix)
             .filter_map(|entry| match results.quantity(entry) {
@@ -241,8 +241,7 @@ impl App {
     pub fn show_on_molecule(&mut self, what: &str) -> bool {
         let Some(structure) = self.active_structure.and_then(|i| self.structures.get_mut(i)) else { return false };
         let Some(attachment) = structure.apost.results.as_mut() else { return false };
-        let Ok(results) = &attachment.results else { return false };
-        let Some(view) = attachment.view.as_mut() else { return false };
+        let Some((results, view, _)) = attachment.shown_parts() else { return false };
         view.shown = match what {
             "nothing" => crate::results_view::Shown::Nothing,
             "fragments" => crate::results_view::Shown::Fragments,

@@ -109,6 +109,10 @@ pub(crate) struct ResultsView {
     pub(crate) chosen_atoms: Vec<usize>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) chosen_fragments: Vec<usize>,
+    /// The values as their change from another open calculation (its
+    /// structure's uid; `change.rs`). A session records which structure.
+    #[serde(skip)]
+    pub(crate) change_from: Option<u64>,
 }
 
 /// The key of a dragged value beside its atom or fragment (0-based
@@ -318,6 +322,7 @@ impl ResultsView {
             values_on_chosen: false,
             chosen_atoms: Vec::new(),
             chosen_fragments: Vec::new(),
+            change_from: None,
         }
     }
 }
@@ -361,6 +366,8 @@ fn reliability(results: &ApostResults, analysis: &str) -> Option<f64> {
 /// the full scale (blue positive, red negative), so figures still compare.
 fn automatic_scale(entry: &IndexEntry, values: &[f64]) -> ColorScale {
     let max_abs = values.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+    // Rounding noise between two equal calculations is no change to color.
+    let max_abs = if entry.change && max_abs < 1e-6 { 0.0 } else { max_abs };
     if is_signed(entry, values) {
         let half = if values.iter().all(|&v| v >= 0.0) && max_abs > 0.0 {
             Half::Positive
@@ -537,7 +544,15 @@ pub(crate) fn iqa_meaning(term: &str, on_fragments: bool, diagonal: bool) -> Str
 /// (spin coupling)" for the S² decomposition; otherwise the file's own
 /// noun with intra-/inter- ("inter-fragment bond order"). `None` where the
 /// file says a part has no meaning ("none").
+///
+/// For the change between two runs, "change in ..." (`IndexEntry::change`).
 pub(crate) fn matrix_meanings(entry: &IndexEntry, matrix: &MatrixObject) -> (Option<String>, Option<String>) {
+    let (diagonal, pairs) = value_meanings(entry, matrix);
+    let named = |meaning: String| if entry.change { format!("change in {meaning}") } else { meaning };
+    (diagonal.map(named), pairs.map(named))
+}
+
+fn value_meanings(entry: &IndexEntry, matrix: &MatrixObject) -> (Option<String>, Option<String>) {
     let diagonal = matrix.diagonal.clone().filter(|d| d != "none");
     if let Some((term, on_fragments)) = enpart_term(&entry.id) {
         return (diagonal.map(|_| iqa_meaning(term, on_fragments, true)), Some(iqa_meaning(term, on_fragments, false)));
@@ -572,13 +587,11 @@ pub(crate) fn shows_diagonal(results: &ApostResults, view: &ResultsView) -> bool
 }
 
 /// Under which name a fixed color range is kept: per quantity, and apart
-/// for a matrix's diagonal, whose values have another scale.
+/// for a matrix's diagonal and for changes, whose values have another scale.
 pub(crate) fn range_key(entry: &IndexEntry, diagonal: bool) -> String {
-    if diagonal {
-        format!("{}/diagonal", entry.id)
-    } else {
-        entry.id.clone()
-    }
+    let part = if diagonal { "/diagonal" } else { "" };
+    let change = if entry.change { "/change" } else { "" };
+    format!("{}{part}{change}", entry.id)
 }
 
 /// The index entry a view shows, if it is a quantity this file has.
@@ -1145,7 +1158,8 @@ pub(crate) fn part_source(results: &ApostResults, entry: &IndexEntry, diagonal: 
     let shared = results.entries(entry.kind).any(|other| other.id != entry.id && part_meaning(results, other, diagonal) == meaning);
     let source = shared.then(|| {
         // "Fragment bond orders" -> "bond orders"; acronyms stay ("DI").
-        let name = name.strip_prefix("Fragment ").unwrap_or(name);
+        let name = name.strip_prefix("Change in ").unwrap_or(name);
+        let name = name.strip_prefix("Fragment ").or_else(|| name.strip_prefix("fragment ")).unwrap_or(name);
         let mut chars = name.chars();
         match (chars.next(), chars.next()) {
             (Some(first), Some(second)) if second.is_lowercase() => format!("{}{}", first.to_lowercase(), &name[first.len_utf8()..]),
@@ -1269,6 +1283,7 @@ mod tests {
             decimals: None,
             role: None,
             signed: None,
+            change: false,
         };
         for id in [
             "bond_orders.atoms.valence_total",

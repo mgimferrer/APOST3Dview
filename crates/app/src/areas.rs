@@ -88,6 +88,7 @@ impl App {
             ctx.request_repaint();
         }
         self.update_surfaces(ctx);
+        self.update_changes();
         self.update_results_display(ctx);
         self.update_figure_preview(ctx);
         self.handle_build_keys(ctx);

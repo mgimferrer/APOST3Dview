@@ -5,6 +5,7 @@ mod about;
 mod history;
 pub mod cite;
 mod apost;
+mod apost_change;
 mod apost_enpart;
 mod apost_input;
 mod apost_tables;

@@ -54,6 +54,24 @@ pub(super) enum SurfaceOrigin {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         part_name: Option<String>,
     },
+    /// The density minus that of the calculation in `file`, at the same
+    /// geometry, recomputed from both wavefunctions (session version 2).
+    #[serde(rename = "density-change")]
+    DensityChange {
+        file: String,
+        #[serde(default)]
+        file_absolute: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fingerprint: Option<Fingerprint>,
+        grid_spacing_bohr: f64,
+        box_padding_bohr: f64,
+        /// This structure's and the other's density matrix, as for a
+        /// density.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        density_matrix: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reference_density_matrix: Option<String>,
+    },
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq)]
@@ -101,6 +119,15 @@ pub(super) fn saved_surfaces(structure: &LoadedStructure, base: &Path) -> Vec<Su
                     density_matrix: natural.clone(),
                     part_atoms: part.as_ref().map(|p| p.atoms.iter().map(|a| a + 1).collect()),
                     part_name: part.as_ref().map(|p| p.name.clone()),
+                },
+                SurfaceSource::DensityChange { spacing_bohr, padding_bohr, reference, natural, reference_natural } => SurfaceOrigin::DensityChange {
+                    file: relative_path(base, reference),
+                    file_absolute: reference.to_string_lossy().into_owned(),
+                    fingerprint: fingerprint(reference),
+                    grid_spacing_bohr: *spacing_bohr,
+                    box_padding_bohr: *padding_bohr,
+                    density_matrix: natural.clone(),
+                    reference_density_matrix: reference_natural.clone(),
                 },
                 SurfaceSource::Orbital { choice, spacing_bohr, padding_bohr, set, weighted } => SurfaceOrigin::Orbital {
                     spin: if choice.beta { Spin::Beta } else { Spin::Alpha },
@@ -192,6 +219,20 @@ impl App {
                             slots[slot] = Some(surface);
                         }
                         Err(err) => problems.push(format!("the density of {name} could not be generated ({err})")),
+                    }
+                }
+                SurfaceOrigin::DensityChange { file, file_absolute, fingerprint: saved, grid_spacing_bohr, box_padding_bohr, density_matrix, reference_density_matrix } => {
+                    let Some(path) = resolve(base, file, file_absolute) else {
+                        problems.push(format!("{} was not found", file_name(file)));
+                        continue;
+                    };
+                    check_fingerprint(&path, saved.as_ref(), problems);
+                    match self.restore_density_change(index, &path, density_matrix.as_deref(), reference_density_matrix.as_deref(), *grid_spacing_bohr, *box_padding_bohr) {
+                        Ok(mut surface) => {
+                            surface.settings = settings_of(state);
+                            slots[slot] = Some(surface);
+                        }
+                        Err(err) => problems.push(format!("the change in density of {name} could not be generated ({err})")),
                     }
                 }
                 SurfaceOrigin::Orbital { spin, orbital, grid_spacing_bohr, box_padding_bohr, orbital_set, fragment_weighted } => {

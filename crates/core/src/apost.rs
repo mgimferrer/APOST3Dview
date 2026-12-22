@@ -30,6 +30,9 @@ use crate::atomic_weights::{AtomCells, AtomicWeights};
 use crate::fchk::FchkSummary;
 use crate::molecule::Molecule;
 
+mod change;
+pub use change::{change_between, ResultsChange};
+
 pub const RESULTS_SCHEMA: &str = "apost3d-results";
 /// The schema major versions this viewer understands: 0 (the development
 /// versions, last 0.17) and 1, which APOST-3D writes from its release on:
@@ -126,6 +129,10 @@ pub struct IndexEntry {
     /// oxidation states, ...): a diverging scale centered on zero (0.4).
     #[serde(default)]
     pub signed: Option<bool>,
+    /// The change of the quantity between two runs (`change_between`), not
+    /// its value in one; never in a file.
+    #[serde(skip)]
+    pub change: bool,
 }
 
 impl IndexEntry {
@@ -1397,6 +1404,7 @@ mod tests {
             decimals: None,
             role: role.map(Into::into),
             signed: Some(true),
+            change: false,
         };
         assert!(entry(Some("comparison")).is_comparison());
         assert!(!entry(None).is_comparison(), "only the role decides (0.4)");

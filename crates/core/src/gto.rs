@@ -431,6 +431,35 @@ pub fn generate_density_part_grid(
     density_grid(basis, terms, Some((cells, atoms)), spacing_bohr, padding_bohr)
 }
 
+/// A density as its basis set and the weighted orbitals that make it up.
+pub type DensityTerms<'a> = (&'a BasisSet, &'a [(&'a MolecularOrbitals, Vec<f64>)]);
+
+/// The change in density between two calculations at the same geometry,
+/// rho(this) - rho(reference), point by point on one grid (this
+/// calculation's box): each with its own basis set and orbitals,
+/// subtracted in double precision. Its volume integral is the difference
+/// in the number of electrons.
+pub fn generate_density_change_grid(this: DensityTerms, reference: DensityTerms, spacing_bohr: f64, padding_bohr: f64) -> Result<crate::cube::ScalarGrid, String> {
+    let (min, dims) = grid_box(this.0, spacing_bohr, padding_bohr)?;
+    let values = |(basis, terms): DensityTerms| -> Result<Vec<Vec<f64>>, String> {
+        let orbitals: Vec<(&[f64], f64)> = terms
+            .iter()
+            .flat_map(|(mo, weights)| weights.iter().enumerate().filter(|(_, w)| w.abs() > 1e-12).map(move |(i, &w)| (mo.coefficients_for(i), w)))
+            .collect();
+        if orbitals.is_empty() {
+            return Err("no occupied orbitals".to_string());
+        }
+        let prepared = PreparedBasis::new(basis)?;
+        let coefficients = coefficient_matrix(&prepared, orbitals.iter().map(|(c, _)| *c))?;
+        Ok(values_on_lines(&prepared, min, dims, spacing_bohr, coefficients.as_ref(), |_, values| {
+            (0..values.nrows()).map(|p| orbitals.iter().enumerate().map(|(k, (_, w))| w * values[(p, k)] * values[(p, k)]).sum::<f64>()).collect::<Vec<f64>>()
+        }))
+    };
+    let (ours, theirs) = (values(this)?, values(reference)?);
+    let change = ours.iter().flatten().zip(theirs.iter().flatten()).map(|(a, b)| (a - b) as f32).collect();
+    Ok(grid_in_angstrom(min, dims, spacing_bohr, change))
+}
+
 fn density_grid(
     basis: &BasisSet,
     terms: &[(&MolecularOrbitals, Vec<f64>)],
