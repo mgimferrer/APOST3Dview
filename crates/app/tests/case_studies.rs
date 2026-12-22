@@ -1010,6 +1010,15 @@ fn nitroprusside_figure() {
         if name == "np-oxidation-states" {
             view_patch.push_str("[structures.results_view.moved_values]\n\"fragment 4\" = [126.0, 11.0]\n");
         }
+        // (a) Each value next to its own fragment, as in (b): placed by the
+        // program, the front CN's value stood above the back one's on the
+        // right, and their lines read as swapped.
+        if name == "np-bond-orders" {
+            view_patch.push_str("[structures.results_view.moved_values]\n");
+            for (fragment, [x, y]) in [(2, [104.0, -75.0]), (3, [-120.0, 74.0]), (4, [128.0, 11.0]), (5, [-58.0, -99.0]), (6, [116.0, -92.0]), (7, [-82.0, 90.0])] {
+                view_patch.push_str(&format!("\"fragment {fragment}\" = [{x:.1}, {y:.1}]\n"));
+            }
+        }
         let patch = format!("{FIGURE_LOOK}[[structures]]\n{view_patch}");
         let session = out.join(format!("{name}.a3dview"));
         let mut harness = build(vec![results.clone()], |_| {}, &session, &patch, view, 1.3);

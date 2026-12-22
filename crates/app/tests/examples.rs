@@ -189,7 +189,7 @@ fn carbonyl_efos() {
     assert_eq!(harness.state().surface_labels(), vec![("EFO 47 \u{3b1} \u{b7} 2 CO".to_string(), true)]);
 }
 
-/// The sessions of the manuscript's Figures 3 and 4 open from the example
+/// The sessions of the manuscript's Figures 3a and 5 open from the example
 /// folders, with every file found and unchanged.
 #[test]
 fn figure_sessions_open_from_the_examples() {
@@ -198,6 +198,8 @@ fn figure_sessions_open_from_the_examples() {
         ("FeCp2-IQA-ALLPAIRS", "ferrocene-iqa-fragments"),
         ("FeCp2-IQA-ALLPAIRS", "ferrocene-iqa-classical"),
         ("FeCp2-IQA-ALLPAIRS", "ferrocene-iqa-xc"),
+        ("FeCp2-IQA-ALLPAIRS", "ferrocene-iqa-atom-pairs"),
+        ("FeCp2-IQA-ALLPAIRS", "ferrocene-iqa-fragment-pair"),
     ] {
         let mut harness = common::app_with(vec![common::example(folder).join(format!("{session}.a3dview"))]);
         harness.run_steps(8);

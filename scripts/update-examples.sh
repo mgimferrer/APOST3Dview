@@ -63,11 +63,11 @@ done
 echo "From APOST-3D $(cat "$reference/APOST3D-COMMIT" 2>/dev/null || echo '(commit unknown)')."
 
 # The paper's case studies that are examples too (Martí's calculations, run
-# with APOST-3D 5.0.0 on his cluster, in fixtures/case-studies/<system>/,
+# with APOST-3D 5.0.2 on his cluster, in fixtures/case-studies/<system>/,
 # local only): refreshed from there when it is here. After a results-format
 # change, they are run again on the cluster first. Their figure sessions are
-# copied from the figure output (target/case-studies/figures) with the paths
-# made local, when that output is here.
+# copied from the figure output (target/case-studies/figures, or the folder in
+# APOST3DVIEW_FIGURES) with the paths made local, when that output is here.
 cases="$repo/fixtures/case-studies"
 if [ ! -d "$cases" ]; then
     echo "No fixtures/case-studies: FeCp2-EOS-OSLO, FeCp2-IQA-ALLPAIRS and FeCO6-EOS left as they are."
@@ -96,9 +96,9 @@ for entry in FeCp2/FeCp2-EOS-OSLO FeCp2/FeCp2-IQA-ALLPAIRS FeCO6/FeCO6-EOS; do
     fi
     echo "examples/$job: $(ls "$dest" | wc -l | tr -d ' ') files"
 done
-figures="$repo/target/case-studies/figures"
+figures="${APOST3DVIEW_FIGURES:-$repo/target/case-studies/figures}"
 if [ -d "$figures" ]; then
-    for pair in FeCO6-EOS:carbonyl-efos FeCp2-IQA-ALLPAIRS:ferrocene-iqa-fragments FeCp2-IQA-ALLPAIRS:ferrocene-iqa-classical FeCp2-IQA-ALLPAIRS:ferrocene-iqa-xc; do
+    for pair in FeCO6-EOS:carbonyl-efos FeCp2-IQA-ALLPAIRS:ferrocene-iqa-fragments FeCp2-IQA-ALLPAIRS:ferrocene-iqa-classical FeCp2-IQA-ALLPAIRS:ferrocene-iqa-xc FeCp2-IQA-ALLPAIRS:ferrocene-iqa-atom-pairs FeCp2-IQA-ALLPAIRS:ferrocene-iqa-fragment-pair; do
         job=${pair%%:*} session=${pair##*:}
         sed -E -e '/^(file|results)_absolute = /d' -e 's#^(file|results) = ".*/([^/]+)"$#\1 = "\2"#' \
             "$figures/$session.a3dview" > "$repo/examples/$job/$session.a3dview"

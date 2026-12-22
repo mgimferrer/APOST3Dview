@@ -2,7 +2,7 @@
 
 format = "apost3dview-session"
 version = 1
-written_by = "APOST-3Dview 1.0.1"
+written_by = "APOST-3Dview 1.1.0-dev"
 active_structure = 0
 
 [view]
@@ -52,6 +52,7 @@ measurement_line_color = [
     0.05,
     0.05,
 ]
+measurement_arcs = true
 orbital_colors = "blue-red"
 
 [appearance.material]
@@ -131,8 +132,8 @@ size = 7243121
 sha256 = "25d63a0f9ea18f7cfd9db7afc4c02f6478a5d81e3cfadb8c38a514bd8d23aab4"
 
 [structures.results_fingerprint]
-size = 54739
-sha256 = "45b9e78b308b96b7ccebc88478b20fa6a8f936ab00b6b61e5c69a85af437ead3"
+size = 54742
+sha256 = "86b280b0facf4d094f4e2c97ebf562f1c2a70fa18e966fbfb206ae2445b5f39c"
 
 [structures.results_view]
 visible = true

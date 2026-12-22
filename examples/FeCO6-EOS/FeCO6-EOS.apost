@@ -6,7 +6,7 @@
                   / ___ |/ ____/ /_/ /___/ // /_____/__/ / /_/ /
                  /_/  |_/_/    \____//____//_/     /____/_____/
 
-                        Version 5   --   12 November 2026
+                        Version 5   --   15 December 2026
                          --------------------------------
 
       Real-space and Hilbert-space tools for wave function analysis
@@ -93,7 +93,7 @@
 
   ------------------------------------------------------------------------------
 
-  OpenMP threads                          : 8
+  OpenMP threads                          : 16
 
   ------------------------
     WAVEFUNCTION SUMMARY
@@ -127,8 +127,8 @@
   Fragment  6 :   6  12
   Fragment  7 :   7  13
 
-  TIMING CPU  :: Initialization                                    2.64 s
-  TIMING WALL :: Initialization                                    0.98 s
+  TIMING CPU  :: Initialization                                    1.77 s
+  TIMING WALL :: Initialization                                    0.93 s
 
   ----------------------------------------
     SETTING ATOMIC GRIDS FOR INTEGRATION
@@ -166,8 +166,8 @@
 
   Sum of atomic overlaps, largest error   : 7.73E-03 (from the analytic overlap S)
 
-  TIMING CPU  :: Atomic definition                                17.78 s
-  TIMING WALL :: Atomic definition                                 3.16 s
+  TIMING CPU  :: Atomic definition                                29.42 s
+  TIMING WALL :: Atomic definition                                 2.42 s
 
   -----------------------------
     DOING POPULATION ANALYSIS
@@ -538,8 +538,8 @@
   ---------------------
   Total (diagonal and one triangle)       :     108.019400
 
-  TIMING CPU  :: Population analysis                               0.68 s
-  TIMING WALL :: Population analysis                               0.64 s
+  TIMING CPU  :: Population analysis                               0.75 s
+  TIMING WALL :: Population analysis                               0.62 s
 
   --------------------------------------
     EFFECTIVE FRAGMENT ORBITALS (EFOs)
@@ -685,9 +685,9 @@
   EFO file (.fchk)                        : FeCO6-EOS-EOS-EFOs.fchk
   Unweighted EFO file (.fchk)             : FeCO6-EOS-EOS-EFOs-unweighted.fchk
 
-  TIMING CPU  :: EFFAO computation                                94.69 s
-  TIMING WALL :: EFFAO computation                                21.42 s
-  TIMING CPU  :: EOS analysis                                      0.40 s
-  TIMING WALL :: EOS analysis                                      0.52 s
+  TIMING CPU  :: EFFAO computation                               168.60 s
+  TIMING WALL :: EFFAO computation                                17.67 s
+  TIMING CPU  :: EOS analysis                                      0.43 s
+  TIMING WALL :: EOS analysis                                      0.54 s
 
   ...Normal Termination of APOST-3D...
