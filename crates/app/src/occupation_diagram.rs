@@ -60,17 +60,7 @@ pub(crate) fn occupation_diagram(results: &ApostResults, analysis: &str, atomic_
         y = draw_channel(&mut shapes, &mut dots, channel, analysis, results, atomic_numbers, &states, y);
         y += 14.0;
     }
-    // What the diagram is, under it.
-    for (k, line) in [
-        "Each dot is an effective fragment orbital (EFO), placed by its occupation,",
-        "not by its energy. Filled: its electron is assigned to that fragment.",
-    ]
-    .iter()
-    .enumerate()
-    {
-        shapes.push(Shape::Text { at: [10.0, y + 10.0 + 12.0 * k as f32], text: line.to_string(), px: 9.0, bold: false, color: [90, 90, 90], align: Align::Left });
-    }
-    Some(OccupationDiagram { drawing: Drawing { width: WIDTH, height: y + 32.0, shapes }, dots })
+    Some(OccupationDiagram { drawing: Drawing { width: WIDTH, height: y - 10.0, shapes }, dots })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -249,6 +239,8 @@ impl crate::app::App {
                     draw = dot.orbital;
                 }
             }
+            // Beside the drawing, not in it: a figure's caption says this.
+            ui.weak("Each dot is an effective fragment orbital (EFO), placed by its occupation, not by its energy. Filled: its electron is assigned to that fragment.");
             ui.horizontal(|ui| {
                 if ui.button("Save as PNG...").on_hover_text("At 600 DPI, on white").clicked()
                     && let Some(path) = rfd::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name(format!("{job}-{what}-occupations.png")).save_file()

@@ -304,7 +304,7 @@ fn occupation_diagram() {
         sees(&guide, label);
     }
     let svg = guide.state().occupation_diagram_svg().unwrap();
-    assert!(svg.contains("R(%) = 98.5") && svg.contains("not by its energy"), "{svg}");
+    assert!(svg.contains("R(%) = 98.5"), "{svg}");
     if let Some(dir) = images_dir() {
         let (w, h, pixels) = guide.state().occupation_diagram_image(2.0).unwrap();
         save(&dir, "eos-occupation-diagram", &image::RgbaImage::from_raw(w, h, pixels).unwrap());
