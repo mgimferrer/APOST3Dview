@@ -43,7 +43,7 @@ fn the_diagram_says_occupations_and_is_saved_as_png_and_svg() {
     h.get_by_label("Save as PNG...");
     h.get_by_label("Save as SVG...");
     let svg = h.state().occupation_diagram_svg().unwrap();
-    for text in ["EFO occupation (gross, electrons; at most 1)", "R(%) = 100.0", "LO 0.796", "FU 0.065", "\u{3b1} and \u{3b2} electrons"] {
+    for text in ["EFO occupation (gross, up to 1)", "R(%) = 100.0", "LO 0.796", "FU 0.065", "\u{3b1} and \u{3b2} electrons"] {
         assert!(svg.contains(text), "the diagram says {text:?}");
     }
     // The explanation is in the window only: a figure's caption says it.

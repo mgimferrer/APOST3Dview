@@ -39,6 +39,7 @@ What changed in each version of APOST-3Dview, for its users. The newest version 
 - **Frames are a feature of their own**: a Frames window in the toolbar holds how the frames are lined up, how they play (speed, smoothness, loop, pauses) and the views kept along the way, and opens with a multi-frame file; the bar at the bottom is now only the player (and the energy profile). Reaction paths and trajectories can be switched off in About > Features... (on by default): a multi-frame file then opens at its first geometry, and the Molecule window offers to play them.
 
 ### Fixed
+- In a narrow APOST-3D window, the row of label options under the values continues on a second line instead of being cut at the window's edge.
 - An angle or dihedral that rounds to zero shows as 0.00°, not −0.00°.
 - **Save as .xyz...** in the Coordinates window is offered for every structure (it was only for .fchk files: .molden, cube and results files, built copies and frames of a path had none), with a save dialog instead of writing next to the file, which could overwrite an existing .xyz.
 - Library: tacn, cyclam and cyclen had no N-H hydrogens (they bound as amides), dmgH was the neutral dmgH2, and "triphos" was named as the tripodal ligand but is the linear PhP(CH2CH2PPh2)2 (now named so). Found by the new drawings.

@@ -187,7 +187,7 @@ fn draw_channel(shapes: &mut Vec<Shape>, dots: &mut Vec<DiagramDot>, channel: &E
     }
     shapes.push(Shape::Text {
         at: [(LABELS + PLOT_END) / 2.0, axis_y + 24.0],
-        text: format!("EFO occupation (gross, electrons; at most {})", channel.full),
+        text: format!("EFO occupation (gross, up to {})", channel.full),
         px: 9.5,
         bold: false,
         color: INK,

@@ -206,7 +206,7 @@ impl App {
                 }
             }
 
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.checkbox(&mut view.labels, "Values on the molecule");
                 if view.labels {
                     ui.checkbox(&mut view.names, "with names")
