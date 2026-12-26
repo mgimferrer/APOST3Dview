@@ -32,12 +32,12 @@ The formula is in APOST-3D's `docs/source/developer/json-output.md`
 
 ## EFOs against APOST-3D's cube files (`efo-cubes/`)
 
-Two complete runs from the APOST-3D side (schema 0.17), with the cube files
-APOST-3D wrote of their EFOs (`CUBE` in `# METHOD`): `CH3F-EOS-CUBE` (EOS,
-TFVC, fragments F and CH3, 15 EFOs) and `LiH-32-FCI` (GEOS of an FCI
-wavefunction, a negative paired EFO). Each folder holds the main `.fchk`,
-the input, the text and results files, both orbital files (fitted and
-unweighted) and the cubes.
+Two complete APOST-3D runs, with the cube files APOST-3D wrote of their EFOs
+(`CUBE` in `# METHOD`): `CH3F-EOS-CUBE` (EOS, TFVC, fragments F and CH3, 15
+EFOs; APOST-3D 5.0.2, results format 1.2) and `LiH-32-FCI` (GEOS of an FCI
+wavefunction, a negative paired EFO; results format 0.17). Each folder
+holds the main `.fchk`, the input, the text and results files, both orbital
+files (fitted and unweighted) and the cubes.
 
 `crates/core/tests/efo_cubes.rs` evaluates w_F·φ at every point of every
 cube (φ from the unweighted file, w_F rebuilt from the results file) and

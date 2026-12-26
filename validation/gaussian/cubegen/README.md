@@ -30,5 +30,5 @@ The same comparison was made, but is not stored here (about 230 MB of
 cubes), for the Chemcraft set of `../` (all 18 orbitals, with MO 1 of the
 water files) and for ferrocene (B3LYP/def2-TZVPP, 514 basis functions) and
 nitroprusside (B3LYP/def2-TZVP, 417), HOMO and LUMO: RMS at most 1.6e-6,
-largest difference at most 2.3e-4. Those cubes are in the manuscript's data
-deposit.
+largest difference at most 2.3e-4. Those cubes are not in the manuscript's
+data deposit either: `cubegen` writes them again from the `.fchk` files.
